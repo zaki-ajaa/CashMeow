@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppSettings,
   Budget,
+  CatAvatarId,
   CatMood,
   Category,
   CategoryIconName,
@@ -51,6 +52,29 @@ import { mergeDynamicCategories } from '../utils/syncMerge';
 import { fetchCloudSummary } from '../services/apiClient';
 
 const LOCAL_PIN_PREFS_KEY = '@cashmeow/device_pin_prefs_v1';
+const LOCAL_CUSTOM_AVATAR_PREFIX = '@cashmeow/custom_avatar_v1_';
+
+async function loadLocalCustomAvatar(uid: string): Promise<string | undefined> {
+  try {
+    const val = await AsyncStorage.getItem(`${LOCAL_CUSTOM_AVATAR_PREFIX}${uid}`);
+    return val || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveLocalCustomAvatar(uid: string, uri?: string): Promise<void> {
+  try {
+    const key = `${LOCAL_CUSTOM_AVATAR_PREFIX}${uid}`;
+    if (uri) {
+      await AsyncStorage.setItem(key, uri);
+    } else {
+      await AsyncStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage quota error
+  }
+}
 
 interface DeviceLocalPrefs {
   language: Language;
@@ -132,6 +156,11 @@ interface CashMeowState {
   signInWithGoogleAccount: () => Promise<boolean>;
   signOutAccount: () => Promise<void>;
   updateUserName: (name: string) => Promise<void>;
+  updateUserProfile: (patch: {
+    name?: string;
+    avatarId?: CatAvatarId;
+    customAvatarData?: string | null;
+  }) => Promise<void>;
   loadSampleDataToCloud: () => Promise<void>;
   syncWithBackendSummary: () => Promise<void>;
 
@@ -347,11 +376,15 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
 
       const displayName =
         fbUser.displayName?.trim() || fbUser.email?.split('@')[0] || 'CashMeow User';
+      const cachedLocalAvatar = await loadLocalCustomAvatar(fbUser.uid);
+
       const userProfile: UserProfile = {
         id: fbUser.uid,
         name: displayName,
         email: fbUser.email ?? '',
         photoUrl: fbUser.photoURL ?? undefined,
+        avatarId: 'oren',
+        customAvatarData: cachedLocalAvatar,
         authProvider: 'google',
         createdAt: fbUser.metadata?.creationTime || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -386,11 +419,20 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
                 ? currentSettings
                 : mergeCloudSettingsWithLocalPin(bundle.userDoc, currentSettings);
 
+            const currentUser = get().user;
+            const cloudAvatar = bundle.userDoc?.customAvatarData;
+            const resolvedCustomAvatar =
+              cloudAvatar === ''
+                ? undefined
+                : cloudAvatar || currentUser?.customAvatarData || cachedLocalAvatar;
+
             const nextUser: UserProfile = {
               ...userProfile,
-              name: bundle.userDoc?.name || get().user?.name || userProfile.name,
+              name: bundle.userDoc?.name || currentUser?.name || userProfile.name,
               email: bundle.userDoc?.email || userProfile.email,
               photoUrl: bundle.userDoc?.photoUrl || userProfile.photoUrl,
+              avatarId: bundle.userDoc?.avatarId || currentUser?.avatarId || 'oren',
+              customAvatarData: resolvedCustomAvatar,
               createdAt: bundle.userDoc?.createdAt || userProfile.createdAt,
             };
 
@@ -503,19 +545,50 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
   },
 
   updateUserName: async (rawName) => {
-    const clean = rawName.trim().slice(0, 80);
-    if (!clean) return;
+    await get().updateUserProfile({ name: rawName });
+  },
+
+  updateUserProfile: async (patch) => {
     const uid = await ensureSignedInUid(get);
     const currentUser = get().user;
     if (!uid || !currentUser) return;
+
+    const nextName =
+      patch.name !== undefined ? patch.name.trim().slice(0, 80) || currentUser.name : currentUser.name;
+    const nextAvatarId: CatAvatarId = patch.avatarId ?? currentUser.avatarId ?? 'oren';
+
+    let nextCustomAvatar = currentUser.customAvatarData;
+    let cloudCustomAvatarField: string | undefined = currentUser.customAvatarData;
+
+    if (patch.customAvatarData === null) {
+      nextCustomAvatar = undefined;
+      cloudCustomAvatarField = '';
+      await saveLocalCustomAvatar(uid, undefined);
+    } else if (typeof patch.customAvatarData === 'string') {
+      nextCustomAvatar = patch.customAvatarData;
+      cloudCustomAvatarField = patch.customAvatarData;
+      await saveLocalCustomAvatar(uid, patch.customAvatarData);
+    }
+
     const updatedUser: UserProfile = {
       ...currentUser,
-      name: clean,
+      name: nextName,
+      avatarId: nextAvatarId,
+      customAvatarData: nextCustomAvatar,
       updatedAt: new Date().toISOString(),
     };
+
     set({ user: updatedUser, syncStatus: 'syncing' });
+
     try {
-      await saveCloudUserSettings(uid, updatedUser, get().settings);
+      await saveCloudUserSettings(
+        uid,
+        {
+          ...updatedUser,
+          customAvatarData: cloudCustomAvatarField,
+        },
+        get().settings
+      );
       set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
     } catch {
       set({ syncStatus: 'error' });

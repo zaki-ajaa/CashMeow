@@ -32,7 +32,7 @@ import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
 import { formatIDR, getMonthKey } from '../utils/format';
 import { Goal, RecurringBill } from '../types/models';
-import { KucingOren } from '../components/KucingOren';
+import { UserAvatar } from '../components/CatAvatar';
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 
@@ -305,7 +305,12 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           <Text style={styles.subtitle}>{translate(lang, 'targetSubtitle')}</Text>
         </View>
         <LiquidGlass radius={22} variant="caramel" contentStyle={styles.avatarRing}>
-          <KucingOren mood="sultan" size={36} />
+          <UserAvatar
+            avatarId={user?.avatarId}
+            customPhotoUri={user?.customAvatarData}
+            mood="sultan"
+            size={36}
+          />
         </LiquidGlass>
       </View>
 

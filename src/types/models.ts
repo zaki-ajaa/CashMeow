@@ -6,6 +6,19 @@ export type TransactionType = 'expense' | 'income' | 'transfer';
 
 export type CatMood = 'sultan' | 'chill' | 'curious' | 'panic' | 'wink';
 
+export type CatAvatarId =
+  | 'oren'
+  | 'calico'
+  | 'tuxedo'
+  | 'siamese'
+  | 'scottish'
+  | 'sakura'
+  | 'matcha'
+  | 'astro'
+  | 'chef'
+  | 'king'
+  | 'ninja';
+
 export type SyncStatus = 'preview' | 'syncing' | 'synced' | 'offline' | 'error';
 
 export interface UserProfile {
@@ -13,6 +26,8 @@ export interface UserProfile {
   name: string;
   email: string;
   photoUrl?: string;
+  avatarId?: CatAvatarId;
+  customAvatarData?: string;
   authProvider?: 'google' | 'preview';
   createdAt: string;
   updatedAt?: string;

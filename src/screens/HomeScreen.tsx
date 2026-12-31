@@ -18,6 +18,7 @@ import {
   BarChart3,
   Bell,
   Bike,
+  Camera,
   ChevronDown,
   ChevronUp,
   Coffee,
@@ -28,6 +29,7 @@ import {
   Receipt,
   Shield,
   Target,
+  Trash2,
   Utensils,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
@@ -42,14 +44,17 @@ import {
   formatSignedIDR,
   getMonthKey,
 } from '../utils/format';
+import { CatAvatarId } from '../types/models';
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KucingOren } from '../components/KucingOren';
+import { CAT_AVATAR_OPTIONS, CatAvatarGraphic, UserAvatar } from '../components/CatAvatar';
 import { CategoryIcon, WalletTypeIcon } from '../components/CategoryIcon';
 import { FadeSlideIn, SpringPressable } from '../components/Motion';
 import { AllTransactionsModal } from '../components/AllTransactionsModal';
 import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 import { getHomeOrenQuote, getReactionQuote } from '../data/orenQuotes';
 import { TabKey } from '../components/FloatingTabBar';
+import { pickCustomProfilePhoto } from '../utils/avatarPicker';
 
 interface HomeScreenProps {
   onNavigate: (tab: TabKey) => void;
@@ -85,7 +90,7 @@ export const HomeScreen = React.memo(function HomeScreen({
   const toggleHideBalance = useCashMeowStore((s) => s.toggleHideBalance);
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
   const markBillPaid = useCashMeowStore((s) => s.markBillPaid);
-  const updateUserName = useCashMeowStore((s) => s.updateUserName);
+  const updateUserProfile = useCashMeowStore((s) => s.updateUserProfile);
   const signOutAccount = useCashMeowStore((s) => s.signOutAccount);
   const syncWithBackendSummary = useCashMeowStore((s) => s.syncWithBackendSummary);
 
@@ -95,6 +100,11 @@ export const HomeScreen = React.memo(function HomeScreen({
   const [allTxOpen, setAllTxOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileNameInput, setProfileNameInput] = useState('');
+  const [profileAvatarDraft, setProfileAvatarDraft] = useState<CatAvatarId>('oren');
+  const [profileCustomPhotoDraft, setProfileCustomPhotoDraft] = useState<string | undefined>(
+    undefined
+  );
+  const [profilePhotoError, setProfilePhotoError] = useState('');
 
   const lang = settings.language;
   const hidden = settings.hideBalance;
@@ -173,13 +183,31 @@ export const HomeScreen = React.memo(function HomeScreen({
 
   const openProfileModal = () => {
     setProfileNameInput(user?.name ?? '');
+    setProfileAvatarDraft(user?.avatarId ?? 'oren');
+    setProfileCustomPhotoDraft(user?.customAvatarData);
+    setProfilePhotoError('');
     setProfileOpen(true);
+  };
+
+  const handlePickCustomPhoto = async () => {
+    setProfilePhotoError('');
+    const res = await pickCustomProfilePhoto();
+    if (res.cancelled) return;
+    if (!res.ok || !res.dataUri) {
+      setProfilePhotoError(translate(lang, 'profilePhotoError'));
+      return;
+    }
+    setProfileCustomPhotoDraft(res.dataUri);
   };
 
   const handleSaveProfile = () => {
     const clean = profileNameInput.trim();
     if (!clean) return;
-    void updateUserName(clean);
+    void updateUserProfile({
+      name: clean,
+      avatarId: profileAvatarDraft,
+      customAvatarData: profileCustomPhotoDraft ?? null,
+    });
     setProfileOpen(false);
     triggerOrenNote(translate(lang, 'profileSavedNote'), 'wink');
   };
@@ -246,7 +274,12 @@ export const HomeScreen = React.memo(function HomeScreen({
             </SpringPressable>
             <SpringPressable onPress={openProfileModal} accessibilityLabel="User Profile">
               <View style={styles.avatarRing}>
-                <KucingOren mood={homeOren.mood} size={38} />
+                <UserAvatar
+                  avatarId={user?.avatarId}
+                  customPhotoUri={user?.customAvatarData}
+                  mood={homeOren.mood}
+                  size={38}
+                />
               </View>
             </SpringPressable>
           </View>
@@ -786,19 +819,31 @@ export const HomeScreen = React.memo(function HomeScreen({
 
       <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
 
-      {/* User Profile Sheet (tapped from top-right Kucing Oren avatar) */}
+      {/* User Profile Sheet (tapped from top-right avatar) */}
       <KeyboardModalSheet
         visible={profileOpen}
         title={translate(lang, 'profileTitle')}
         onClose={() => setProfileOpen(false)}
       >
         <View style={styles.profileHeaderCard}>
-          <View style={styles.profileAvatarBig}>
-            <KucingOren mood={homeOren.mood} size={50} />
-          </View>
+          <Pressable
+            onPress={() => void handlePickCustomPhoto()}
+            style={styles.profileAvatarBig}
+            accessibilityLabel="Upload custom profile photo"
+          >
+            <UserAvatar
+              avatarId={profileAvatarDraft}
+              customPhotoUri={profileCustomPhotoDraft}
+              mood={homeOren.mood}
+              size={56}
+            />
+            <View style={styles.profileCameraBadge}>
+              <Camera size={12} color={Colors.white} />
+            </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.profileNameBig} numberOfLines={1}>
-              {user?.name ?? 'User'}
+              {profileNameInput.trim() || user?.name || 'User'}
             </Text>
             {!!user?.email && (
               <Text style={styles.profileEmail} numberOfLines={1}>
@@ -830,7 +875,61 @@ export const HomeScreen = React.memo(function HomeScreen({
           </View>
         </View>
 
-        <Text style={styles.profileFieldLabel}>{translate(lang, 'profileNameLabel')}</Text>
+        {/* Custom Photo Upload / Remove Controls */}
+        <View style={styles.photoActionRow}>
+          <SpringPressable
+            onPress={() => void handlePickCustomPhoto()}
+            containerStyle={{ flex: 1 }}
+            style={styles.photoUploadBtn}
+          >
+            <Camera size={15} color={Colors.caramelDark} />
+            <Text style={styles.photoUploadText}>{translate(lang, 'profileUploadPhoto')}</Text>
+          </SpringPressable>
+          {!!profileCustomPhotoDraft && (
+            <SpringPressable
+              onPress={() => setProfileCustomPhotoDraft(undefined)}
+              style={styles.photoRemoveBtn}
+              accessibilityLabel={translate(lang, 'profileRemovePhoto')}
+            >
+              <Trash2 size={15} color={Colors.roseText} />
+            </SpringPressable>
+          )}
+        </View>
+        {!!profilePhotoError && <Text style={styles.photoErrText}>{profilePhotoError}</Text>}
+
+        {/* 11 Cat Avatar Variations Picker */}
+        <Text style={styles.profileFieldLabel}>{translate(lang, 'profileChooseAvatar')}</Text>
+        <View style={styles.avatarGrid}>
+          {CAT_AVATAR_OPTIONS.map((opt) => {
+            const active = !profileCustomPhotoDraft && profileAvatarDraft === opt.id;
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => {
+                  setProfileCustomPhotoDraft(undefined);
+                  setProfileAvatarDraft(opt.id);
+                }}
+                style={[
+                  styles.avatarTile,
+                  { backgroundColor: opt.bg, borderColor: active ? opt.border : 'transparent' },
+                  active && styles.avatarTileActive,
+                ]}
+              >
+                <CatAvatarGraphic avatarId={opt.id} mood={homeOren.mood} size={40} />
+                <Text
+                  style={[styles.avatarTileLabel, active && { color: Colors.textPrimary, fontWeight: '800' }]}
+                  numberOfLines={1}
+                >
+                  {lang === 'id' ? opt.labelId : opt.labelEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.profileFieldLabel, { marginTop: 12 }]}>
+          {translate(lang, 'profileNameLabel')}
+        </Text>
         <TextInput
           value={profileNameInput}
           onChangeText={setProfileNameInput}
@@ -1605,5 +1704,86 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
     color: Colors.roseText,
+  },
+  profileCameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.caramel,
+    borderWidth: 2,
+    borderColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  photoUploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Colors.caramelSoft,
+    borderWidth: 1.2,
+    borderColor: Colors.caramel,
+    borderRadius: Radii.pill,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  photoUploadText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
+  photoRemoveBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.roseSoft,
+    borderWidth: 1.2,
+    borderColor: '#F7C2C2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoErrText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.roseText,
+    marginBottom: 8,
+  },
+  avatarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  avatarTile: {
+    width: '23%',
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 16,
+    borderWidth: 2,
+    gap: 4,
+  },
+  avatarTileActive: {
+    shadowColor: Colors.shadowWarm,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  avatarTileLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textAlign: 'center',
   },
 });

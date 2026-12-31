@@ -15,10 +15,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.cashmeow.app",
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
-      "versionCode": 4,
+      "versionCode": 5,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -34,6 +34,7 @@
       "expo-sharing",
       "expo-web-browser",
       "expo-local-authentication",
+      "expo-image-picker",
       [
         "expo-splash-screen",
         {

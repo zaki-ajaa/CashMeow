@@ -14,6 +14,7 @@ import {
   AppSettings,
   Budget,
   CashMeowSnapshot,
+  CatAvatarId,
   Category,
   Goal,
   RecurringBill,
@@ -26,6 +27,7 @@ import {
   mergeByIdTimestamp,
   mergeCloudSettingsWithLocalPin,
 } from '../utils/syncMerge';
+import { isCloudSyncableAvatarDataUri } from '../utils/avatarPicker';
 
 export { mergeByIdTimestamp, mergeCloudSettingsWithLocalPin };
 
@@ -34,6 +36,8 @@ export interface CloudUserDoc {
   name: string;
   email: string;
   photoUrl?: string;
+  avatarId?: CatAvatarId;
+  customAvatarData?: string;
   language: 'id' | 'en';
   bolaOrenEnabled: boolean;
   hideBalance: boolean;
@@ -73,7 +77,14 @@ function sanitizeOptional<T extends Record<string, unknown>>(obj: T): Record<str
 
 export function buildUserDocPayload(
   uid: string,
-  profile: { name: string; email: string; photoUrl?: string; createdAt?: string },
+  profile: {
+    name: string;
+    email: string;
+    photoUrl?: string;
+    avatarId?: CatAvatarId;
+    customAvatarData?: string;
+    createdAt?: string;
+  },
   settings: AppSettings
 ): CloudUserDoc {
   const ts = nowIso();
@@ -81,6 +92,7 @@ export function buildUserDocPayload(
     uid,
     name: (profile.name || 'CashMeow User').slice(0, 80),
     email: (profile.email || '').slice(0, 160),
+    avatarId: profile.avatarId ?? 'oren',
     language: settings.language,
     bolaOrenEnabled: settings.bolaOrenEnabled,
     hideBalance: settings.hideBalance,
@@ -91,6 +103,11 @@ export function buildUserDocPayload(
   };
   if (profile.photoUrl) {
     payload.photoUrl = profile.photoUrl.slice(0, 512);
+  }
+  if (profile.customAvatarData === '') {
+    payload.customAvatarData = '';
+  } else if (isCloudSyncableAvatarDataUri(profile.customAvatarData)) {
+    payload.customAvatarData = profile.customAvatarData;
   }
   return payload;
 }

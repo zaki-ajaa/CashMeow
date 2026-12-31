@@ -25,6 +25,16 @@
           "description": "Optional Google profile photo URL",
           "maxLength": 512
         },
+        "avatarId": {
+          "type": "string",
+          "description": "Selected CashMeow cat avatar variant",
+          "pattern": "^(oren|calico|tuxedo|siamese|scottish|sakura|matcha|astro|chef|king|ninja)$"
+        },
+        "customAvatarData": {
+          "type": "string",
+          "description": "Optional compressed square custom profile photo data URI (<= 46KB)",
+          "maxLength": 46000
+        },
         "language": {
           "type": "string",
           "description": "Preferred UI language (id or en)",

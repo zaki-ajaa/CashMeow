@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { X } from 'lucide-react-native';
 import { Colors } from '../theme/tokens';
@@ -23,7 +24,7 @@ interface KeyboardModalSheetProps {
 /**
  * Keyboard-safe bottom-sheet modal for Android, iOS, and Web.
  * Automatically lifts above the soft keyboard and allows smooth scrolling
- * when forms are taller than the remaining viewport.
+ * when forms or lists are taller than the remaining viewport.
  */
 export function KeyboardModalSheet({
   visible,
@@ -31,7 +32,11 @@ export function KeyboardModalSheet({
   onClose,
   children,
 }: KeyboardModalSheetProps) {
+  const { height: windowHeight } = useWindowDimensions();
+
   if (!visible) return null;
+
+  const maxScrollHeight = Math.max(260, Math.round(windowHeight * 0.72));
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -57,6 +62,8 @@ export function KeyboardModalSheet({
             </Pressable>
           </View>
           <ScrollView
+            style={{ maxHeight: maxScrollHeight }}
+            nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
@@ -82,7 +89,6 @@ const styles = StyleSheet.create({
   sheetWrap: {
     width: '100%',
     maxWidth: 440,
-    maxHeight: '86%',
     alignSelf: 'center',
   },
   sheetInner: {
@@ -104,6 +110,6 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   scrollContent: {
-    paddingBottom: 10,
+    paddingBottom: 14,
   },
 });

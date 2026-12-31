@@ -70,6 +70,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
 
   // Category Manager state
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catMode, setCatMode] = useState<'list' | 'form'>('list');
   const [catTypeTab, setCatTypeTab] = useState<'expense' | 'income'>('expense');
   const [editingCatId, setEditingCatId] = useState<string | undefined>(undefined);
   const [catNameInput, setCatNameInput] = useState('');
@@ -127,6 +128,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
 
   const openCategoryManager = () => {
     resetCategoryForm('expense');
+    setCatMode('list');
     setCatModalOpen(true);
   };
 
@@ -138,6 +140,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
     setCatColorInput(cat.color);
     setCatSoftBgInput(cat.softBg);
     setCatKeywordsInput((cat.keywords ?? []).join(', '));
+    setCatMode('form');
   };
 
   const handleSaveCategory = async () => {
@@ -157,6 +160,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
       keywords,
     });
     resetCategoryForm(catTypeTab);
+    setCatMode('list');
   };
 
   const handleDeleteCategory = async (catId: string) => {
@@ -701,160 +705,214 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
         )}
       </KeyboardModalSheet>
 
-      {/* Manage Dynamic Categories Sheet */}
+      {/* Manage Dynamic Categories Sheet — 2-Bubble Switcher (Active List | Add/Edit) */}
       <KeyboardModalSheet
         visible={catModalOpen}
-        title={
-          editingCatId
-            ? translate(lang, 'editCategory')
-            : translate(lang, 'manageCategories') + ' ' + translate(lang, 'categories')
-        }
+        title={translate(lang, 'manageCategories') + ' ' + translate(lang, 'categories')}
         onClose={() => setCatModalOpen(false)}
       >
-        {/* Expense / Income Tab Switcher */}
+        {/* Top 2-Bubble Mode Switcher */}
+        <View style={styles.modeBubbleRow}>
+          <Pressable
+            onPress={() => {
+              setEditingCatId(undefined);
+              setCatMode('list');
+            }}
+            style={[styles.modeBubbleBtn, catMode === 'list' && styles.modeBubbleBtnActive]}
+          >
+            <Text style={[styles.modeBubbleText, catMode === 'list' && styles.modeBubbleTextActive]}>
+              {lang === 'id'
+                ? `Kategori Aktif (${categories.length})`
+                : `Active (${categories.length})`}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              if (catMode !== 'form') {
+                resetCategoryForm(catTypeTab);
+                setCatMode('form');
+              }
+            }}
+            style={[styles.modeBubbleBtn, catMode === 'form' && styles.modeBubbleBtnActive]}
+          >
+            <Text style={[styles.modeBubbleText, catMode === 'form' && styles.modeBubbleTextActive]}>
+              {editingCatId
+                ? translate(lang, 'editCategory')
+                : `+ ${translate(lang, 'addCategory')}`}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Expense / Income Filter Pills */}
         <View style={styles.typeSwitchRow}>
           {(['expense', 'income'] as const).map((t) => {
             const active = catTypeTab === t;
+            const count = categories.filter((c) => c.type === t).length;
             return (
               <Pressable
                 key={t}
-                onPress={() => resetCategoryForm(t)}
+                onPress={() => {
+                  if (catMode === 'form' && !editingCatId) {
+                    resetCategoryForm(t);
+                  } else {
+                    setCatTypeTab(t);
+                  }
+                }}
                 style={[styles.typeSwitchBtn, active && styles.typeSwitchBtnActive]}
               >
                 <Text style={[styles.typeSwitchText, active && styles.typeSwitchTextActive]}>
-                  {translate(lang, t === 'expense' ? 'expense' : 'income')}
+                  {translate(lang, t === 'expense' ? 'expense' : 'income')} ({count})
                 </Text>
               </Pressable>
             );
           })}
         </View>
 
-        <View style={styles.formBox}>
-          <View style={styles.formHeaderRow}>
-            <Text style={styles.formHeading}>
-              {editingCatId ? translate(lang, 'editCategory') : translate(lang, 'addCategory')}
-            </Text>
-            {editingCatId && (
-              <Pressable onPress={() => resetCategoryForm(catTypeTab)}>
-                <Text style={styles.seeAll}>{translate(lang, 'cancel')}</Text>
-              </Pressable>
-            )}
-          </View>
-
-          <Text style={styles.sheetLabel}>{translate(lang, 'categoryNameLabel')}</Text>
-          <TextInput
-            value={catNameInput}
-            onChangeText={setCatNameInput}
-            placeholder={translate(lang, 'categoryNamePlaceholder')}
-            placeholderTextColor={Colors.textMuted}
-            style={styles.sheetInput}
-          />
-
-          <Text style={styles.sheetLabel}>
-            {lang === 'id' ? 'Pilih Ikon' : 'Choose Icon'}
-          </Text>
-          <View style={styles.iconGrid}>
-            {CATEGORY_ICON_OPTIONS.map((ic) => {
-              const active = catIconInput === ic;
-              return (
-                <Pressable
-                  key={ic}
-                  onPress={() => setCatIconInput(ic)}
-                  style={[
-                    styles.iconOptionBtn,
-                    active && { backgroundColor: catColorInput, borderColor: catColorInput },
-                  ]}
-                >
-                  <CategoryIcon
-                    icon={ic}
-                    color={active ? Colors.white : Colors.textSecondary}
-                    size={16}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.sheetLabel}>
-            {lang === 'id' ? 'Warna Kategori' : 'Category Color'}
-          </Text>
-          <View style={styles.wrapChips}>
-            {WALLET_PALETTES.map((p) => {
-              const active = catColorInput === p.main;
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => {
-                    setCatColorInput(p.main);
-                    setCatSoftBgInput(p.soft);
-                  }}
-                  style={[
-                    styles.colorPill,
-                    {
-                      backgroundColor: active ? p.soft : Colors.white,
-                      borderColor: active ? p.main : Colors.cardBorder,
-                    },
-                  ]}
-                >
-                  <View style={[styles.colorDot, { backgroundColor: p.main }]} />
-                  <Text style={[styles.colorPillText, active && { color: p.dark }]}>
-                    {lang === 'id' ? p.labelId : p.labelEn}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.sheetLabel}>
-            {lang === 'id' ? 'Kata Kunci Magic Input (Opsional)' : 'Magic Input Keywords (Optional)'}
-          </Text>
-          <TextInput
-            value={catKeywordsInput}
-            onChangeText={setCatKeywordsInput}
-            placeholder={translate(lang, 'categoryKeywordsPlaceholder')}
-            placeholderTextColor={Colors.textMuted}
-            style={styles.sheetInput}
-          />
-
-          <Pressable onPress={() => void handleSaveCategory()} style={styles.sheetSubmitBtn}>
-            <Text style={styles.sheetSubmitText}>{translate(lang, 'saveCategory')}</Text>
-          </Pressable>
-        </View>
-
-        {/* Existing Categories List */}
-        <Text style={[styles.sheetLabel, { marginTop: 16 }]}>
-          {lang === 'id' ? 'Daftar Kategori Aktif' : 'Active Categories'}
-        </Text>
-        <View style={styles.catManageList}>
-          {categories
-            .filter((c) => c.type === catTypeTab)
-            .map((cat) => (
-              <View key={cat.id} style={styles.catManageRow}>
-                <View style={[styles.budgetIcon, { backgroundColor: cat.softBg }]}>
-                  <CategoryIcon icon={cat.icon} color={cat.color} size={15} />
+        {catMode === 'list' ? (
+          <View style={styles.catManageList}>
+            {categories
+              .filter((c) => c.type === catTypeTab)
+              .map((cat) => (
+                <View key={cat.id} style={styles.catManageRow}>
+                  <View style={[styles.budgetIcon, { backgroundColor: cat.softBg }]}>
+                    <CategoryIcon icon={cat.icon} color={cat.color} size={16} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.catManageName} numberOfLines={1}>
+                      {lang === 'id' ? cat.nameId : cat.nameEn}
+                    </Text>
+                    {cat.keywords.length > 0 && (
+                      <Text style={styles.catManageKeywords} numberOfLines={1}>
+                        {cat.keywords.slice(0, 4).join(', ')}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable
+                    onPress={() => startEditCategory(cat)}
+                    hitSlop={6}
+                    style={styles.rowIconAction}
+                    accessibilityLabel={`Edit ${cat.nameId}`}
+                  >
+                    <Pencil size={14} color={Colors.caramelDark} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void handleDeleteCategory(cat.id)}
+                    hitSlop={6}
+                    style={[styles.rowIconAction, { backgroundColor: Colors.roseSoft }]}
+                    accessibilityLabel={`Delete ${cat.nameId}`}
+                  >
+                    <Trash2 size={14} color={Colors.roseText} />
+                  </Pressable>
                 </View>
-                <Text style={styles.catManageName} numberOfLines={1}>
-                  {lang === 'id' ? cat.nameId : cat.nameEn}
-                </Text>
+              ))}
+            <Pressable
+              onPress={() => {
+                resetCategoryForm(catTypeTab);
+                setCatMode('form');
+              }}
+              style={[styles.sheetSubmitBtn, { marginTop: 8 }]}
+            >
+              <Text style={styles.sheetSubmitText}>+ {translate(lang, 'addCategory')}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.formBox}>
+            <View style={styles.formHeaderRow}>
+              <Text style={styles.formHeading}>
+                {editingCatId ? translate(lang, 'editCategory') : translate(lang, 'addCategory')}
+              </Text>
+              {editingCatId && (
                 <Pressable
-                  onPress={() => startEditCategory(cat)}
-                  hitSlop={6}
-                  style={styles.rowIconAction}
-                  accessibilityLabel={`Edit ${cat.nameId}`}
+                  onPress={() => {
+                    resetCategoryForm(catTypeTab);
+                    setCatMode('list');
+                  }}
                 >
-                  <Pencil size={14} color={Colors.caramelDark} />
+                  <Text style={styles.seeAll}>{translate(lang, 'cancel')}</Text>
                 </Pressable>
-                <Pressable
-                  onPress={() => void handleDeleteCategory(cat.id)}
-                  hitSlop={6}
-                  style={[styles.rowIconAction, { backgroundColor: Colors.roseSoft }]}
-                  accessibilityLabel={`Delete ${cat.nameId}`}
-                >
-                  <Trash2 size={14} color={Colors.roseText} />
-                </Pressable>
-              </View>
-            ))}
-        </View>
+              )}
+            </View>
+
+            <Text style={styles.sheetLabel}>{translate(lang, 'categoryNameLabel')}</Text>
+            <TextInput
+              value={catNameInput}
+              onChangeText={setCatNameInput}
+              placeholder={translate(lang, 'categoryNamePlaceholder')}
+              placeholderTextColor={Colors.textMuted}
+              style={styles.sheetInput}
+            />
+
+            <Text style={styles.sheetLabel}>
+              {lang === 'id' ? 'Pilih Ikon' : 'Choose Icon'}
+            </Text>
+            <View style={styles.iconGrid}>
+              {CATEGORY_ICON_OPTIONS.map((ic) => {
+                const active = catIconInput === ic;
+                return (
+                  <Pressable
+                    key={ic}
+                    onPress={() => setCatIconInput(ic)}
+                    style={[
+                      styles.iconOptionBtn,
+                      active && { backgroundColor: catColorInput, borderColor: catColorInput },
+                    ]}
+                  >
+                    <CategoryIcon
+                      icon={ic}
+                      color={active ? Colors.white : Colors.textSecondary}
+                      size={16}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sheetLabel}>
+              {lang === 'id' ? 'Warna Kategori' : 'Category Color'}
+            </Text>
+            <View style={styles.wrapChips}>
+              {WALLET_PALETTES.map((p) => {
+                const active = catColorInput === p.main;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => {
+                      setCatColorInput(p.main);
+                      setCatSoftBgInput(p.soft);
+                    }}
+                    style={[
+                      styles.colorPill,
+                      {
+                        backgroundColor: active ? p.soft : Colors.white,
+                        borderColor: active ? p.main : Colors.cardBorder,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.colorDot, { backgroundColor: p.main }]} />
+                    <Text style={[styles.colorPillText, active && { color: p.dark }]}>
+                      {lang === 'id' ? p.labelId : p.labelEn}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sheetLabel}>
+              {lang === 'id' ? 'Kata Kunci Magic Input (Opsional)' : 'Magic Input Keywords (Optional)'}
+            </Text>
+            <TextInput
+              value={catKeywordsInput}
+              onChangeText={setCatKeywordsInput}
+              placeholder={translate(lang, 'categoryKeywordsPlaceholder')}
+              placeholderTextColor={Colors.textMuted}
+              style={styles.sheetInput}
+            />
+
+            <Pressable onPress={() => void handleSaveCategory()} style={styles.sheetSubmitBtn}>
+              <Text style={styles.sheetSubmitText}>{translate(lang, 'saveCategory')}</Text>
+            </Pressable>
+          </View>
+        )}
       </KeyboardModalSheet>
 
       <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
@@ -1441,5 +1499,43 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.caramelSoft,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modeBubbleRow: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#F3EAE0',
+    borderRadius: Radii.pill,
+    padding: 4,
+    marginBottom: 10,
+  },
+  modeBubbleBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeBubbleBtnActive: {
+    backgroundColor: Colors.caramel,
+    shadowColor: Colors.shadowWarm,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  modeBubbleText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+  },
+  modeBubbleTextActive: {
+    color: Colors.white,
+  },
+  catManageKeywords: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    marginTop: 1,
   },
 });
