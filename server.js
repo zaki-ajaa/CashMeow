@@ -21,6 +21,7 @@ const adminDb = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
 // Security headers & CORS for mobile APK API clients
 app.use((req, res, next) => {
@@ -33,6 +34,171 @@ app.use((req, res, next) => {
     return res.sendStatus(204);
   }
   return next();
+});
+
+function resolveAllowedMobileRedirect(rawState) {
+  const fallback = 'cashmeow://auth';
+  if (!rawState) return fallback;
+  try {
+    const str = String(rawState);
+    const decoded = str.startsWith('%7B') ? decodeURIComponent(str) : str;
+    const parsed = JSON.parse(decoded);
+    const candidate = String(parsed && parsed.appRedirectUri ? parsed.appRedirectUri : '').trim();
+    if (
+      candidate.startsWith('cashmeow://') ||
+      candidate.startsWith('com.cashmeow.app://') ||
+      candidate.startsWith('exp://')
+    ) {
+      return candidate;
+    }
+  } catch {
+    // ignore malformed state
+  }
+  return fallback;
+}
+
+function buildDeepLinkWithParams(baseUri, paramsObj) {
+  const sep = baseUri.includes('?') ? '&' : '?';
+  const qs = Object.entries(paramsObj)
+    .filter(([, v]) => Boolean(v))
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return qs ? `${baseUri}${sep}${qs}` : baseUri;
+}
+
+function sendMobileOAuthBridgePage(res, { baseRedirectUri, idToken, oauthError }) {
+  const deepLink = buildDeepLinkWithParams(baseRedirectUri, {
+    id_token: idToken,
+    error: oauthError,
+  });
+  const qsOnly = deepLink.includes('?') ? deepLink.slice(deepLink.indexOf('?')) : '';
+  const androidIntentLink = `intent://auth${qsOnly}#Intent;scheme=cashmeow;package=com.cashmeow.app;end`;
+
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(`<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CashMeow — Kembali ke Aplikasi</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FAF6F0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #2B211B;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .card {
+      width: 100%;
+      max-width: 360px;
+      background: #FFFFFF;
+      border: 2px solid #EADBC8;
+      border-radius: 26px;
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: 0 12px 28px rgba(120, 78, 42, 0.12);
+    }
+    .badge {
+      display: inline-block;
+      background: #DFF6EC;
+      color: #1A7551;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 21px; margin: 0 0 8px; font-weight: 900; }
+    p { font-size: 13.5px; line-height: 1.5; color: #6B5C52; margin: 0 0 20px; }
+    .btn {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      background: #E87A35;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 15px;
+      padding: 14px 18px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .sublink {
+      display: inline-block;
+      font-size: 12px;
+      color: #8E7D70;
+      text-decoration: underline;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Akun Google Terverifikasi</div>
+    <h1>Kembali ke CashMeow 🐾</h1>
+    <p>Menghubungkan akun Google kamu ke aplikasi CashMeow. Ketuk tombol di bawah jika belum berpindah otomatis.</p>
+    <a id="open-app" class="btn" href=${JSON.stringify(deepLink)}>Buka Aplikasi CashMeow</a>
+    <a id="open-intent" class="sublink" href=${JSON.stringify(androidIntentLink)}>Alternatif Buka di Android</a>
+  </div>
+  <script>
+    (function () {
+      var target = ${JSON.stringify(deepLink)};
+      var hasServerToken = ${JSON.stringify(Boolean(idToken || oauthError))};
+      if (!hasServerToken && (window.location.hash || window.location.search)) {
+        var raw = (window.location.hash || '').replace(/^#/, '') || (window.location.search || '').replace(/^\\?/, '');
+        var params = new URLSearchParams(raw);
+        var tok = params.get('id_token') || '';
+        var err = params.get('error') || '';
+        var st = params.get('state') || '';
+        var base = 'cashmeow://auth';
+        if (st) {
+          try {
+            var parsed = JSON.parse(st.indexOf('%7B') === 0 ? decodeURIComponent(st) : st);
+            var cand = String((parsed && parsed.appRedirectUri) || '');
+            if (cand.indexOf('cashmeow://') === 0 || cand.indexOf('com.cashmeow.app://') === 0 || cand.indexOf('exp://') === 0) {
+              base = cand;
+            }
+          } catch (e) {}
+        }
+        if (tok || err) {
+          var sep = base.indexOf('?') !== -1 ? '&' : '?';
+          var q = tok ? ('id_token=' + encodeURIComponent(tok)) : ('error=' + encodeURIComponent(err));
+          target = base + sep + q;
+          var btn = document.getElementById('open-app');
+          var ibtn = document.getElementById('open-intent');
+          if (btn) btn.setAttribute('href', target);
+          if (ibtn) ibtn.setAttribute('href', 'intent://auth?' + q + '#Intent;scheme=cashmeow;package=com.cashmeow.app;end');
+        }
+      }
+      if (target && (target.indexOf('id_token=') !== -1 || target.indexOf('error=') !== -1)) {
+        window.location.replace(target);
+      }
+    })();
+  </script>
+</body>
+</html>`);
+}
+
+// Mobile APK Google OAuth Return Bridge (authorized redirect URI on Cloud Run)
+app.post('/__/auth/handler', (req, res) => {
+  const idToken = String(req.body?.id_token || '').trim();
+  const oauthError = String(req.body?.error || '').trim();
+  const baseRedirectUri = resolveAllowedMobileRedirect(req.body?.state);
+  return sendMobileOAuthBridgePage(res, { baseRedirectUri, idToken, oauthError });
+});
+
+app.get('/__/auth/handler', (req, res) => {
+  const idToken = String(req.query?.id_token || '').trim();
+  const oauthError = String(req.query?.error || '').trim();
+  const baseRedirectUri = resolveAllowedMobileRedirect(req.query?.state);
+  return sendMobileOAuthBridgePage(res, { baseRedirectUri, idToken, oauthError });
 });
 
 async function requireFirebaseAuth(req, res, next) {

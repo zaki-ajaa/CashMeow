@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { getAuthIdToken } from './authService';
+import { firebaseProjectConfig } from './firebase';
 
 export interface CloudSummaryResponse {
   version: string;
@@ -24,7 +25,8 @@ function getApiBaseUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return window.location.origin;
   }
-  return '';
+  const bridge = (firebaseProjectConfig as { authBridgeOrigin?: string }).authBridgeOrigin?.trim();
+  return bridge ? bridge.replace(/\/+$/, '') : '';
 }
 
 export async function fetchBackendHealth(): Promise<{ status: string; version: string } | null> {
@@ -51,7 +53,7 @@ export async function fetchCloudSummary(): Promise<CloudSummaryResponse | null> 
       },
     });
     if (!res.ok) return null;
-    return (await res.json()) as CloudSummaryResponse;
+    return (await res.json()) as { status?: string } & CloudSummaryResponse;
   } catch {
     return null;
   }

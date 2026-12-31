@@ -7,5 +7,7 @@
   "projectNumber": "906382487584",
   "storageBucket": "heroic-effect-33zd3.firebasestorage.app",
   "version": "2",
-  "firestoreDatabaseId": "cashmeow-db"
+  "firestoreDatabaseId": "cashmeow-db",
+  "googleWebClientId": "906382487584-46ps7662llpm4gevmdvq3ot9i4bl8lug.apps.googleusercontent.com",
+  "authBridgeOrigin": "https://cashmeow-906382487584.asia-east1.run.app"
 }
