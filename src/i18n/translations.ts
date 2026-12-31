@@ -7,14 +7,19 @@ export const translations = {
 
     // Auth / Onboarding
     authWelcome: 'Selamat datang di CashMeow',
-    authSubtitle: 'Catat pemasukan & pengeluaran dalam 2 detik dengan nuansa kalem bareng Kucing Oren.',
+    authSubtitle: 'Catat cashflow dalam 2 detik bareng Kucing Oren & simpan otomatis ke akun Google kamu.',
+    authGoogleCta: 'Lanjutkan dengan Google',
+    authGoogleSub: 'Tanpa sandi • Data otomatis sync antar HP',
+    authOrDivider: 'atau mulai lokal dulu',
     authNameLabel: 'Nama Panggilan',
     authNamePlaceholder: 'Contoh: Raka',
-    authEmailLabel: 'Email (Opsional untuk sync cloud nanti)',
-    authEmailPlaceholder: 'raka@email.com',
-    authStartCta: 'Mulai Atur Keuangan',
+    authEmailLabel: 'Akun Google (Email)',
+    authEmailPlaceholder: 'raka@gmail.com',
+    authStartCta: 'Masuk Tanpa Sandi',
     authDemoCta: 'Coba Langsung dengan Data Demo',
-    authLocalNote: 'Data tersimpan aman di perangkatmu dan siap disinkronkan ke cloud kapan saja.',
+    authLocalNote: 'Login dengan akun Google yang sama di perangkat lain agar riwayat keuanganmu selalu tersinkronisasi.',
+    backAgainToExit: 'Tekan kembali sekali lagi untuk keluar',
+    splashLoading: 'Menyiapkan dompet & Kucing Oren...',
 
     // Tabs
     tabHome: 'Beranda',
@@ -183,14 +188,19 @@ export const translations = {
 
     // Auth / Onboarding
     authWelcome: 'Welcome to CashMeow',
-    authSubtitle: 'Log income & expenses in 2 seconds with a calm warm vibe and your playful Orange Cat.',
+    authSubtitle: 'Track cashflow in 2 seconds with your Orange Cat & sync seamlessly via your Google Account.',
+    authGoogleCta: 'Continue with Google',
+    authGoogleSub: 'Passwordless • Auto-sync across devices',
+    authOrDivider: 'or start locally first',
     authNameLabel: 'Nickname',
     authNamePlaceholder: 'e.g. Raka',
-    authEmailLabel: 'Email (Optional for future cloud sync)',
-    authEmailPlaceholder: 'raka@email.com',
-    authStartCta: 'Start Tracking',
+    authEmailLabel: 'Google Account (Email)',
+    authEmailPlaceholder: 'raka@gmail.com',
+    authStartCta: 'Continue Passwordless',
     authDemoCta: 'Try Instantly with Demo Data',
-    authLocalNote: 'Stored safely on your device and structured for seamless cloud sync anytime.',
+    authLocalNote: 'Sign in with the same Google Account on any device to keep your cashflow history synced.',
+    backAgainToExit: 'Press back again to exit',
+    splashLoading: 'Warming up wallets & Kucing Oren...',
 
     // Tabs
     tabHome: 'Home',

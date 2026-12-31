@@ -34,7 +34,9 @@ export const LiquidGlass = React.memo(function LiquidGlass({
   tier = 'surface',
 }: LiquidGlassProps) {
   const liteMode = useCashMeowStore((s) => s.settings.litePerformanceMode);
-  const useRealBlur = tier === 'floating' && !liteMode;
+  // On Android, live BlurView screen-capture stalls scroll/gesture FPS on many devices.
+  // Use ultra-fast optical Liquid Glass on Android, native UIBlurEffect on iOS, and backdrop-filter on Web.
+  const useRealBlur = tier === 'floating' && !liteMode && Platform.OS !== 'android';
 
   const fillColor =
     variant === 'strong'

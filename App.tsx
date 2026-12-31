@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Easing,
   Platform,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Colors } from './src/theme/tokens';
+import { Colors, Radii } from './src/theme/tokens';
 import { useResponsive } from './src/theme/useResponsive';
 import { useCashMeowStore } from './src/store/useCashMeowStore';
 import { FloatingTabBar, TAB_ORDER, TabKey } from './src/components/FloatingTabBar';
@@ -24,6 +26,7 @@ import { TargetSettingsScreen } from './src/screens/TargetSettingsScreen';
 import { QuickEntryModal } from './src/screens/QuickEntryModal';
 import { getMonthKey } from './src/utils/format';
 import { computeOrenMood } from './src/data/orenQuotes';
+import { translate } from './src/i18n/translations';
 
 export default function App() {
   return (
@@ -34,7 +37,7 @@ export default function App() {
 }
 
 function CashMeowAppShell() {
-  const { contentWidth, safeTop, isTablet } = useResponsive();
+  const { contentWidth, safeTop, safeBottom, isTablet } = useResponsive();
   const hydrated = useCashMeowStore((s) => s.hydrated);
   const locked = useCashMeowStore((s) => s.locked);
   const user = useCashMeowStore((s) => s.user);
@@ -48,7 +51,6 @@ function CashMeowAppShell() {
   const lockApp = useCashMeowStore((s) => s.lockApp);
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
-  // Lazy-mount tabs on first visit and keep them alive so tab switches have ZERO mount jank
   const [visitedTabs, setVisitedTabs] = useState<Record<TabKey, boolean>>({
     home: true,
     wallets: false,
@@ -64,40 +66,52 @@ function CashMeowAppShell() {
   const [addWalletTrigger, setAddWalletTrigger] = useState(0);
   const [transferTrigger, setTransferTrigger] = useState(0);
   const [depositTrigger, setDepositTrigger] = useState(0);
+  const [exitToastVisible, setExitToastVisible] = useState(false);
 
-  // Pure GPU-only slide + fade transition (no scale -> zero text rasterization jank)
   const pageTranslateX = useRef(new Animated.Value(0)).current;
   const pageOpacity = useRef(new Animated.Value(1)).current;
   const activeTabRef = useRef<TabKey>('home');
+  const tabHistoryRef = useRef<TabKey[]>(['home']);
+  const lastBackPressRef = useRef<number>(0);
+  const exitToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
-  const handleSelectTab = useCallback(
-    (nextTab: TabKey) => {
+  const navigateToTab = useCallback(
+    (nextTab: TabKey, pushHistory = true) => {
       if (nextTab === activeTabRef.current) return;
       const prevIdx = TAB_ORDER.indexOf(activeTabRef.current);
       const nextIdx = TAB_ORDER.indexOf(nextTab);
       const direction = nextIdx > prevIdx ? 1 : -1;
       activeTabRef.current = nextTab;
 
+      if (pushHistory) {
+        const hist = tabHistoryRef.current;
+        if (nextTab === 'home') {
+          tabHistoryRef.current = ['home'];
+        } else if (hist[hist.length - 1] !== nextTab) {
+          tabHistoryRef.current = [...hist.slice(-8), nextTab];
+        }
+      }
+
       setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
       setActiveTab(nextTab);
 
-      pageTranslateX.setValue(direction * 24);
-      pageOpacity.setValue(0.35);
+      pageTranslateX.setValue(direction * 22);
+      pageOpacity.setValue(0.4);
 
       Animated.parallel([
         Animated.timing(pageTranslateX, {
           toValue: 0,
-          duration: 190,
+          duration: 175,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(pageOpacity, {
           toValue: 1,
-          duration: 170,
+          duration: 155,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
@@ -105,6 +119,68 @@ function CashMeowAppShell() {
     },
     [pageTranslateX, pageOpacity]
   );
+
+  const handleSelectTab = useCallback(
+    (nextTab: TabKey) => navigateToTab(nextTab, true),
+    [navigateToTab]
+  );
+
+  // Android Hardware / Gesture Back Handler:
+  // 1) Close open modals first
+  // 2) Step back through tab history until landing on 'home' (Beranda)
+  // 3) On 'home', require double-back within 2 seconds with a friendly toast
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (quickEntryOpen) {
+        setQuickEntryOpen(false);
+        return true;
+      }
+      if (pinSetupOpen) {
+        setPinSetupOpen(false);
+        return true;
+      }
+      if (locked || !user) {
+        return false;
+      }
+
+      const hist = tabHistoryRef.current;
+      if (hist.length > 1) {
+        hist.pop();
+        const prevTab = hist[hist.length - 1] ?? 'home';
+        navigateToTab(prevTab, false);
+        return true;
+      }
+
+      if (activeTabRef.current !== 'home') {
+        tabHistoryRef.current = ['home'];
+        navigateToTab('home', false);
+        return true;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+        setExitToastVisible(false);
+        BackHandler.exitApp();
+        return true;
+      }
+
+      lastBackPressRef.current = now;
+      setExitToastVisible(true);
+      if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+      exitToastTimerRef.current = setTimeout(() => {
+        setExitToastVisible(false);
+      }, 2000);
+      return true;
+    });
+
+    return () => {
+      sub.remove();
+      if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+    };
+  }, [locked, navigateToTab, pinSetupOpen, quickEntryOpen, user]);
 
   const { remainingPct, defaultMood } = useMemo(() => {
     const currentMonth = getMonthKey();
@@ -193,10 +269,8 @@ function CashMeowAppShell() {
             Platform.OS === 'web' && isTablet && styles.desktopFrameShadow,
           ]}
         >
-          {/* Zero-CPU Static Ambient Backdrop */}
           <AmbientBackdrop />
 
-          {/* Zero-Jank Lazy-Mounted Tab Container with Smooth GPU Directional Slide */}
           <Animated.View
             style={[
               styles.pageContainer,
@@ -240,14 +314,12 @@ function CashMeowAppShell() {
             )}
           </Animated.View>
 
-          {/* Floating Liquid Glass Bottom Navigation Capsule */}
           <FloatingTabBar
             activeTab={activeTab}
             lang={language}
             onSelect={handleSelectTab}
           />
 
-          {/* Draggable AssistiveTouch Liquid Glass Bola Oren */}
           <BolaOren
             budgetRemainingPct={remainingPct}
             defaultMood={defaultMood}
@@ -258,7 +330,20 @@ function CashMeowAppShell() {
             onTriggerPin={handlePinShortcut}
           />
 
-          {/* Mount modals only when open to save memory on low-end devices */}
+          {/* Double-Back-to-Exit Toast */}
+          {exitToastVisible && (
+            <View
+              pointerEvents="none"
+              style={[styles.exitToastWrap, { bottom: safeBottom + 86 }]}
+            >
+              <View style={styles.exitToast}>
+                <Text style={styles.exitToastText}>
+                  🐾 {translate(language, 'backAgainToExit')}
+                </Text>
+              </View>
+            </View>
+          )}
+
           {quickEntryOpen && (
             <QuickEntryModal
               visible={quickEntryOpen}
@@ -281,7 +366,6 @@ function CashMeowAppShell() {
             />
           )}
 
-          {/* Apple-style First-Open Splash Animation */}
           {showSplash && (
             <SplashIntro lang={language} onFinish={() => setShowSplash(false)} />
           )}
@@ -323,5 +407,28 @@ const styles = StyleSheet.create({
   },
   tabHidden: {
     display: 'none',
+  },
+  exitToastWrap: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+    zIndex: 80,
+  },
+  exitToast: {
+    backgroundColor: 'rgba(43, 33, 27, 0.92)',
+    borderRadius: Radii.pill,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    shadowColor: Colors.shadowWarm,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  exitToastText: {
+    color: Colors.white,
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

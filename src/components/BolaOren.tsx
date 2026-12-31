@@ -284,12 +284,12 @@ export const BolaOren = React.memo(function BolaOren({
                     } as any,
                   ]}
                 />
-              ) : Platform.OS !== 'web' && !settings.litePerformanceMode ? (
+              ) : Platform.OS === 'ios' && !settings.litePerformanceMode ? (
                 <BlurView intensity={20} tint="light" style={StyleSheet.absoluteFill}>
                   <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.glassBackdrop }]} />
                 </BlurView>
               ) : (
-                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(42, 34, 28, 0.36)' }]} />
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(43, 33, 27, 0.34)' }]} />
               )}
             </Pressable>
 

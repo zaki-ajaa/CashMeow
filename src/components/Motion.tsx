@@ -80,17 +80,16 @@ export const FadeSlideIn = React.memo(function FadeSlideIn({
     const anim = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 320,
-        delay,
+        duration: 210,
+        delay: Math.min(delay, 120),
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.spring(translateY, {
+      Animated.timing(translateY, {
         toValue: 0,
-        delay,
-        stiffness: 220,
-        damping: 24,
-        mass: 0.85,
+        duration: 220,
+        delay: Math.min(delay, 120),
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]);

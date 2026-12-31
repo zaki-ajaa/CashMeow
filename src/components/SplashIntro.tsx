@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors } from '../theme/tokens';
-import { KucingOren } from './KucingOren';
+import { Colors, Radii } from '../theme/tokens';
+import { KucingOren, PawWatermark } from './KucingOren';
 import { Language } from '../types/models';
 import { translate } from '../i18n/translations';
 
@@ -12,15 +12,18 @@ interface SplashIntroProps {
 }
 
 /**
- * Apple-style fluid launch splash animation for CashMeow.
- * Kucing Oren springs into view with a playful bounce, title glides up,
- * then the entire layer smoothly scales & dissolves into the app.
+ * Lively, Apple-smooth CashMeow launch loading screen.
+ * Features pulsing halo ring, Kucing Oren spring bounce, feature pills,
+ * animated loading bar, and crisp scale-dissolve transition into Home.
  */
 export function SplashIntro({ lang, onFinish }: SplashIntroProps) {
-  const catScale = useRef(new Animated.Value(0.55)).current;
+  const catScale = useRef(new Animated.Value(0.6)).current;
   const catRotate = useRef(new Animated.Value(-8)).current;
+  const ringScale = useRef(new Animated.Value(0.85)).current;
+  const ringOpacity = useRef(new Animated.Value(0.6)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textY = useRef(new Animated.Value(16)).current;
+  const barProgress = useRef(new Animated.Value(0)).current;
   const overlayOpacity = useRef(new Animated.Value(1)).current;
   const overlayScale = useRef(new Animated.Value(1)).current;
 
@@ -40,32 +43,50 @@ export function SplashIntro({ lang, onFinish }: SplashIntroProps) {
           damping: 13,
           useNativeDriver: true,
         }),
+        Animated.timing(ringScale, {
+          toValue: 1.28,
+          duration: 760,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ringOpacity, {
+          toValue: 0,
+          duration: 760,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
         Animated.timing(textOpacity, {
           toValue: 1,
-          duration: 340,
-          delay: 140,
+          duration: 300,
+          delay: 110,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.spring(textY, {
           toValue: 0,
-          delay: 140,
-          stiffness: 220,
+          delay: 110,
+          stiffness: 230,
           damping: 22,
           useNativeDriver: true,
         }),
+        Animated.timing(barProgress, {
+          toValue: 1,
+          duration: 850,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }),
       ]),
-      Animated.delay(420),
+      Animated.delay(140),
       Animated.parallel([
         Animated.timing(overlayOpacity, {
           toValue: 0,
-          duration: 300,
+          duration: 260,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(overlayScale, {
-          toValue: 1.06,
-          duration: 300,
+          toValue: 1.04,
+          duration: 260,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -77,7 +98,18 @@ export function SplashIntro({ lang, onFinish }: SplashIntroProps) {
     });
 
     return () => seq.stop();
-  }, [catRotate, catScale, onFinish, overlayOpacity, overlayScale, textOpacity, textY]);
+  }, [
+    barProgress,
+    catRotate,
+    catScale,
+    onFinish,
+    overlayOpacity,
+    overlayScale,
+    ringOpacity,
+    ringScale,
+    textOpacity,
+    textY,
+  ]);
 
   const spin = catRotate.interpolate({
     inputRange: [-10, 10],
@@ -96,29 +128,76 @@ export function SplashIntro({ lang, onFinish }: SplashIntroProps) {
       pointerEvents="auto"
     >
       <LinearGradient
-        colors={['#FFF4E6', '#FDE5CC', '#FAF0E2']}
+        colors={['#FFF5E8', '#FDE3C6', '#F8EAD8']}
         start={{ x: 0.1, y: 0 }}
         end={{ x: 0.9, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
 
-      <Animated.View
-        style={[
-          styles.badgeCircle,
-          { transform: [{ scale: catScale }, { rotate: spin }] },
-        ]}
-      >
-        <KucingOren mood="wink" size={96} />
-      </Animated.View>
+      {/* Decorative Soft Corner Glows & Paw Prints */}
+      <View style={styles.decorTopRight} pointerEvents="none" />
+      <View style={styles.decorBottomLeft} pointerEvents="none" />
+      <View style={styles.pawDeco1} pointerEvents="none">
+        <PawWatermark size={44} color="rgba(232, 122, 53, 0.13)" />
+      </View>
+      <View style={styles.pawDeco2} pointerEvents="none">
+        <PawWatermark size={34} color="rgba(46, 168, 120, 0.13)" />
+      </View>
 
-      <Animated.View
-        style={[
-          styles.textWrap,
-          { opacity: textOpacity, transform: [{ translateY: textY }] },
-        ]}
-      >
-        <Text style={styles.brand}>CashMeow</Text>
-        <Text style={styles.tagline}>{translate(lang, 'tagline')}</Text>
+      {/* Center Mascot with Pulsing Halo */}
+      <View style={styles.centerStage}>
+        <Animated.View
+          style={[
+            styles.haloRing,
+            {
+              opacity: ringOpacity,
+              transform: [{ scale: ringScale }],
+            },
+          ]}
+        />
+        <Animated.View
+          style={[
+            styles.badgeCircle,
+            { transform: [{ scale: catScale }, { rotate: spin }] },
+          ]}
+        >
+          <KucingOren mood="wink" size={96} />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.textWrap,
+            { opacity: textOpacity, transform: [{ translateY: textY }] },
+          ]}
+        >
+          <Text style={styles.brand}>CashMeow</Text>
+          <Text style={styles.tagline}>{translate(lang, 'tagline')}</Text>
+
+          {/* Feature Highlight Chips */}
+          <View style={styles.pillRow}>
+            <View style={[styles.chip, { backgroundColor: Colors.caramelSoft }]}>
+              <Text style={[styles.chipText, { color: Colors.caramelDark }]}>✨ Magic Input</Text>
+            </View>
+            <View style={[styles.chip, { backgroundColor: Colors.sageSoft }]}>
+              <Text style={[styles.chipText, { color: Colors.sageText }]}>🐱 Bola Oren</Text>
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+
+      {/* Bottom Smooth Loading Bar */}
+      <Animated.View style={[styles.loaderFooter, { opacity: textOpacity }]}>
+        <View style={styles.progressTrack}>
+          <Animated.View
+            style={[
+              styles.progressBar,
+              {
+                transform: [{ scaleX: barProgress }],
+              },
+            ]}
+          />
+        </View>
+        <Text style={styles.loadingCaption}>{translate(lang, 'splashLoading')}</Text>
       </Animated.View>
     </Animated.View>
   );
@@ -133,39 +212,119 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 99,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 32,
+    paddingVertical: 72,
+  },
+  decorTopRight: {
+    position: 'absolute',
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    top: -70,
+    right: -60,
+    backgroundColor: 'rgba(232, 122, 53, 0.16)',
+  },
+  decorBottomLeft: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    bottom: -60,
+    left: -70,
+    backgroundColor: 'rgba(46, 168, 120, 0.13)',
+  },
+  pawDeco1: {
+    position: 'absolute',
+    top: 105,
+    right: 36,
+  },
+  pawDeco2: {
+    position: 'absolute',
+    bottom: 140,
+    left: 34,
+  },
+  centerStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  haloRing: {
+    position: 'absolute',
+    width: 152,
+    height: 152,
+    borderRadius: 48,
+    borderWidth: 3,
+    borderColor: Colors.caramel,
   },
   badgeCircle: {
-    width: 136,
-    height: 136,
+    width: 138,
+    height: 138,
     borderRadius: 42,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderWidth: 2.5,
+    backgroundColor: Colors.white,
+    borderWidth: 2.8,
     borderColor: Colors.caramel,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: Colors.shadowWarm,
     shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.2,
     shadowRadius: 24,
     elevation: 10,
   },
   textWrap: {
     alignItems: 'center',
-    marginTop: 18,
+    marginTop: 20,
   },
   brand: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '900',
     color: Colors.textPrimary,
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
   tagline: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.textSecondary,
     marginTop: 5,
     textAlign: 'center',
+  },
+  pillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+  },
+  chip: {
+    borderRadius: Radii.pill,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+  },
+  chipText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  loaderFooter: {
+    width: '100%',
+    maxWidth: 220,
+    alignItems: 'center',
+    gap: 8,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 4,
+    backgroundColor: 'rgba(232, 122, 53, 0.2)',
+    overflow: 'hidden',
+  },
+  progressBar: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: Colors.caramel,
+  },
+  loadingCaption: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textMuted,
   },
 });
