@@ -62,7 +62,6 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
   const setMonthlyBudgetTotal = useCashMeowStore((s) => s.setMonthlyBudgetTotal);
   const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
   const signOutAccount = useCashMeowStore((s) => s.signOutAccount);
-  const loadSampleDataToCloud = useCashMeowStore((s) => s.loadSampleDataToCloud);
 
   const [addGoalOpen, setAddGoalOpen] = useState(false);
   const [goalTitle, setGoalTitle] = useState('');
@@ -312,32 +311,13 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           </View>
         </View>
 
-        {!isAuthenticated ? (
+        {!isAuthenticated && (
           <Pressable
             onPress={() => void signInWithGoogleAccount()}
             style={[styles.submitBtn, { marginTop: 12 }]}
           >
             <Text style={styles.submitBtnText}>{translate(lang, 'authGoogleCta')}</Text>
           </Pressable>
-        ) : (
-          <View style={{ marginTop: 10, gap: 8 }}>
-            <Pressable
-              onPress={() => void loadSampleDataToCloud()}
-              style={{
-                backgroundColor: Colors.caramelSoft,
-                borderRadius: 14,
-                paddingVertical: 11,
-                paddingHorizontal: 14,
-              }}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: Colors.caramelDark }}>
-                {translate(lang, 'loadDemoCloudCta')}
-              </Text>
-              <Text style={{ fontSize: 11.5, color: Colors.textSecondary, marginTop: 2 }}>
-                {translate(lang, 'loadDemoCloudDesc')}
-              </Text>
-            </Pressable>
-          </View>
         )}
       </LiquidGlass>
 

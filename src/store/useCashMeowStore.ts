@@ -186,11 +186,9 @@ async function ensureSignedInUid(
   return current.uid;
 }
 
-function makePreviewState(localPrefs: Partial<DeviceLocalPrefs>): Partial<CashMeowState> {
-  const demo = createDemoSnapshot('Raka', 'preview@cashmeow.app');
+function makeSignedOutState(localPrefs: Partial<DeviceLocalPrefs>): Partial<CashMeowState> {
   const mergedSettings: AppSettings = {
     ...DEFAULT_SETTINGS,
-    ...demo.settings,
     language: localPrefs.language ?? DEFAULT_SETTINGS.language,
     pinEnabled: Boolean(localPrefs.pinEnabled),
     pinCode: localPrefs.pinCode ?? '',
@@ -200,21 +198,17 @@ function makePreviewState(localPrefs: Partial<DeviceLocalPrefs>): Partial<CashMe
   return {
     hydrated: true,
     isAuthenticated: false,
-    syncStatus: 'preview',
+    authModalOpen: false,
+    syncStatus: 'offline',
     lastSyncedAt: null,
-    locked: mergedSettings.pinEnabled && mergedSettings.pinCode.length === 4,
-    user: {
-      id: 'preview',
-      name: 'Raka',
-      email: '',
-      authProvider: 'preview',
-      createdAt: new Date().toISOString(),
-    },
-    wallets: demo.wallets,
-    transactions: demo.transactions,
-    budgets: demo.budgets,
-    goals: demo.goals,
-    recurringBills: demo.recurringBills,
+    locked: false,
+    user: null,
+    wallets: [],
+    transactions: [],
+    budgets: [],
+    goals: [],
+    recurringBills: [],
+    floatingNote: null,
     settings: mergedSettings,
   };
 }
@@ -227,7 +221,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
   authModalOpen: false,
   authError: null,
   standaloneBrowserUrl: null,
-  syncStatus: 'preview',
+  syncStatus: 'offline',
   lastSyncedAt: null,
 
   user: null,
@@ -244,9 +238,15 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     normalizeLocalhostOrigin();
     const localPrefs = await loadDeviceLocalPrefs();
 
-    if (!get().hydrated) {
-      set(makePreviewState(localPrefs));
-    }
+    set({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        language: localPrefs.language ?? DEFAULT_SETTINGS.language,
+        pinEnabled: Boolean(localPrefs.pinEnabled),
+        pinCode: localPrefs.pinCode ?? '',
+        biometricEnabled: Boolean(localPrefs.biometricEnabled),
+      },
+    });
 
     if (authUnsubscribe) {
       authUnsubscribe();
@@ -262,7 +262,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
       if (!fbUser) {
         const latestPrefs = await loadDeviceLocalPrefs();
         set({
-          ...makePreviewState(latestPrefs),
+          ...makeSignedOutState(latestPrefs),
           authBusy: false,
         });
         return;
@@ -389,9 +389,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     }
     const localPrefs = await loadDeviceLocalPrefs();
     set({
-      ...makePreviewState(localPrefs),
-      authModalOpen: true,
-      floatingNote: null,
+      ...makeSignedOutState(localPrefs),
     });
   },
 

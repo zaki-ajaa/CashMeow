@@ -18,7 +18,7 @@ import { FloatingTabBar, TAB_ORDER, TabKey } from './src/components/FloatingTabB
 import { AmbientBackdrop } from './src/components/AmbientBackdrop';
 import { BolaOren } from './src/components/BolaOren';
 import { SplashIntro } from './src/components/SplashIntro';
-import { GoogleAuthModal, PinLockModal } from './src/components/AuthAndPin';
+import { GoogleAuthModal, GoogleAuthScreen, PinLockModal } from './src/components/AuthAndPin';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { WalletsScreen } from './src/screens/WalletsScreen';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
@@ -41,6 +41,7 @@ function CashMeowAppShell() {
   const hydrated = useCashMeowStore((s) => s.hydrated);
   const locked = useCashMeowStore((s) => s.locked);
   const user = useCashMeowStore((s) => s.user);
+  const isAuthenticated = useCashMeowStore((s) => s.isAuthenticated);
   const authModalOpen = useCashMeowStore((s) => s.authModalOpen);
   const closeAuthModal = useCashMeowStore((s) => s.closeAuthModal);
   const transactions = useCashMeowStore((s) => s.transactions);
@@ -245,6 +246,18 @@ function CashMeowAppShell() {
         <AmbientBackdrop />
         <ActivityIndicator size="large" color={Colors.caramel} />
       </View>
+    );
+  }
+
+  if (!isAuthenticated || !user) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <GoogleAuthScreen />
+        {showSplash && (
+          <SplashIntro lang={language} onFinish={() => setShowSplash(false)} />
+        )}
+      </>
     );
   }
 

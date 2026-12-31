@@ -33,3 +33,16 @@ Tambahkan secrets berikut di **GitHub Repo → Settings → Secrets and variable
 - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`
 - `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`
 - `EXPO_PUBLIC_API_BASE_URL` (URL live Cloud Run backend CashMeow)
+
+## Deploy Web ke Vercel (Opsi A — Hybrid)
+Frontend web (`dist/`) di-host di Vercel dengan backend API tetap berjalan di Cloud Run:
+1. Import repository GitHub `CashMeow` di **Vercel** (sudah dilengkapi `vercel.json`).
+2. Pastikan pengaturan build otomatis terbaca:
+   - **Install Command:** `npm ci`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Tambahkan **Environment Variable** di Vercel:
+   ```
+   EXPO_PUBLIC_API_BASE_URL=https://cashmeow-906382487584.asia-east1.run.app
+   ```
+4. Klik **Deploy**, lalu daftarkan domain Vercel kamu (mis. `cashmeow.vercel.app`) ke **Firebase Console → Authentication → Settings → Authorized domains** agar Google Sign-In berjalan lancar.

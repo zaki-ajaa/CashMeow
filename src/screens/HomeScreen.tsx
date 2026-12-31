@@ -233,47 +233,7 @@ export const HomeScreen = React.memo(function HomeScreen({
           </View>
         </View>
 
-        {!isAuthenticated ? (
-          <Pressable
-            onPress={() => void signInWithGoogleAccount()}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              backgroundColor: Colors.white,
-              borderRadius: 16,
-              borderWidth: 1.4,
-              borderColor: Colors.caramel,
-              paddingVertical: 10,
-              paddingHorizontal: 13,
-              marginBottom: 14,
-              gap: 10,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '800', color: Colors.textPrimary }}>
-                {translate(lang, 'syncBannerGuestTitle')}
-              </Text>
-              <Text
-                style={{ fontSize: 11.5, fontWeight: '600', color: Colors.textMuted, marginTop: 1 }}
-              >
-                {translate(lang, 'syncBannerGuestDesc')}
-              </Text>
-            </View>
-            <View
-              style={{
-                backgroundColor: Colors.caramel,
-                borderRadius: Radii.pill,
-                paddingVertical: 7,
-                paddingHorizontal: 13,
-              }}
-            >
-              <Text style={{ color: Colors.white, fontSize: 12, fontWeight: '800' }}>
-                {translate(lang, 'syncBannerSignIn')}
-              </Text>
-            </View>
-          </Pressable>
-        ) : (
+        {isAuthenticated && (
           <Pressable
             onPress={openAuthModal}
             style={{

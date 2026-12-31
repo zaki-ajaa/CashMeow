@@ -48,12 +48,11 @@ export function GoogleMark({ size = 18 }: { size?: number }) {
   );
 }
 
-interface GoogleAuthModalProps {
-  visible: boolean;
-  onClose: () => void;
+interface GoogleAuthContentProps {
+  onClose?: () => void;
 }
 
-export function GoogleAuthModal({ visible, onClose }: GoogleAuthModalProps) {
+function GoogleAuthContent({ onClose }: GoogleAuthContentProps) {
   const { safeTop, safeBottom, gutter, contentWidth } = useResponsive();
   const settings = useCashMeowStore((s) => s.settings);
   const authBusy = useCashMeowStore((s) => s.authBusy);
@@ -67,134 +66,147 @@ export function GoogleAuthModal({ visible, onClose }: GoogleAuthModalProps) {
   const resolvedStandaloneUrl = standaloneBrowserUrl || (embedded ? getStandaloneSignInUrl() : '');
 
   return (
-    <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={onClose}>
-      <View style={styles.authOuter}>
-        <View style={[styles.authRoot, { width: Platform.OS === 'web' ? contentWidth : '100%' }]}>
-          <AmbientBackdrop />
-          <ScrollView
-            contentContainerStyle={{
-              flexGrow: 1,
-              paddingTop: safeTop + 14,
-              paddingBottom: safeBottom + 24,
-              paddingHorizontal: gutter + 4,
-              justifyContent: 'space-between',
-            }}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Top Bar */}
-            <View style={styles.authTopRow}>
-              <View style={styles.brandChip}>
-                <Text style={styles.authBrand}>CashMeow 🐾</Text>
+    <View style={styles.authOuter}>
+      <View style={[styles.authRoot, { width: Platform.OS === 'web' ? contentWidth : '100%' }]}>
+        <AmbientBackdrop />
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingTop: safeTop + 14,
+            paddingBottom: safeBottom + 24,
+            paddingHorizontal: gutter + 4,
+            justifyContent: 'space-between',
+          }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Top Bar */}
+          <View style={styles.authTopRow}>
+            <View style={styles.brandChip}>
+              <Text style={styles.authBrand}>CashMeow 🐾</Text>
+            </View>
+            <View style={styles.topRightRow}>
+              <View style={styles.langSwitch}>
+                <Pressable
+                  onPress={() => setLanguage('id')}
+                  style={[styles.langBtn, lang === 'id' && styles.langBtnActive]}
+                >
+                  <Text style={[styles.langText, lang === 'id' && styles.langTextActive]}>ID</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setLanguage('en')}
+                  style={[styles.langBtn, lang === 'en' && styles.langBtnActive]}
+                >
+                  <Text style={[styles.langText, lang === 'en' && styles.langTextActive]}>EN</Text>
+                </Pressable>
               </View>
-              <View style={styles.topRightRow}>
-                <View style={styles.langSwitch}>
-                  <Pressable
-                    onPress={() => setLanguage('id')}
-                    style={[styles.langBtn, lang === 'id' && styles.langBtnActive]}
-                  >
-                    <Text style={[styles.langText, lang === 'id' && styles.langTextActive]}>ID</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setLanguage('en')}
-                    style={[styles.langBtn, lang === 'en' && styles.langBtnActive]}
-                  >
-                    <Text style={[styles.langText, lang === 'en' && styles.langTextActive]}>EN</Text>
-                  </Pressable>
-                </View>
+              {onClose && (
                 <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
                   <X size={18} color={Colors.textSecondary} />
                 </Pressable>
-              </View>
+              )}
             </View>
+          </View>
 
-            {/* Hero Mascot */}
-            <FadeSlideIn delay={30} offsetY={12} style={styles.heroCenter}>
-              <View style={styles.heroBadge}>
-                <Image
-                  source={require('../../assets/icon.png')}
-                  style={{ width: 102, height: 102, borderRadius: 30 }}
-                  resizeMode="cover"
-                />
-              </View>
-              <Text style={styles.heroTitle}>{translate(lang, 'authWelcome')}</Text>
-              <Text style={styles.heroSubtitle}>{translate(lang, 'authSubtitle')}</Text>
-            </FadeSlideIn>
+          {/* Hero Mascot */}
+          <FadeSlideIn delay={30} offsetY={12} style={styles.heroCenter}>
+            <View style={styles.heroBadge}>
+              <Image
+                source={require('../../assets/icon.png')}
+                style={{ width: 102, height: 102, borderRadius: 30 }}
+                resizeMode="cover"
+              />
+            </View>
+            <Text style={styles.heroTitle}>{translate(lang, 'authWelcome')}</Text>
+            <Text style={styles.heroSubtitle}>{translate(lang, 'authSubtitle')}</Text>
+          </FadeSlideIn>
 
-            {/* Pure Passwordless Google Sign-In Card */}
-            <FadeSlideIn delay={80} offsetY={14}>
-              <LiquidGlass radius={Radii.lg} variant="strong" contentStyle={styles.authCard}>
-                <SpringPressable
-                  onPress={() => void signInWithGoogleAccount()}
-                  style={styles.googleBtn}
-                >
-                  {authBusy ? (
-                    <ActivityIndicator size="small" color={Colors.caramel} />
+          {/* Pure Passwordless Google Sign-In Card */}
+          <FadeSlideIn delay={80} offsetY={14}>
+            <LiquidGlass radius={Radii.lg} variant="strong" contentStyle={styles.authCard}>
+              <SpringPressable
+                onPress={() => void signInWithGoogleAccount()}
+                style={styles.googleBtn}
+              >
+                {authBusy ? (
+                  <ActivityIndicator size="small" color={Colors.caramel} />
+                ) : (
+                  <GoogleMark size={22} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.googleBtnTitle}>
+                    {authBusy
+                      ? translate(lang, 'authSigningIn')
+                      : translate(lang, 'authGoogleCta')}
+                  </Text>
+                  <Text style={styles.googleBtnSub}>{translate(lang, 'authGoogleSub')}</Text>
+                </View>
+              </SpringPressable>
+
+              {!!authError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{authError}</Text>
+                </View>
+              )}
+
+              {!!resolvedStandaloneUrl && (
+                <View style={styles.browserFallbackWrap}>
+                  <Text style={styles.browserFallbackNote}>
+                    {translate(lang, 'authOpenBrowserNote')}
+                  </Text>
+                  {Platform.OS === 'web' ? (
+                    <Pressable
+                      onPress={() => {
+                        if (typeof window !== 'undefined') {
+                          window.open(resolvedStandaloneUrl, '_blank', 'noopener,noreferrer');
+                        }
+                      }}
+                      accessibilityRole="link"
+                      style={styles.openBrowserBtn}
+                    >
+                      <ExternalLink size={15} color={Colors.white} />
+                      <Text style={styles.openBrowserText}>
+                        {translate(lang, 'authOpenBrowserCta')}
+                      </Text>
+                    </Pressable>
                   ) : (
-                    <GoogleMark size={22} />
+                    <Pressable
+                      onPress={() => void Linking.openURL(resolvedStandaloneUrl)}
+                      style={styles.openBrowserBtn}
+                    >
+                      <ExternalLink size={15} color={Colors.white} />
+                      <Text style={styles.openBrowserText}>
+                        {translate(lang, 'authOpenBrowserCta')}
+                      </Text>
+                    </Pressable>
                   )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.googleBtnTitle}>
-                      {authBusy
-                        ? translate(lang, 'authSigningIn')
-                        : translate(lang, 'authGoogleCta')}
-                    </Text>
-                    <Text style={styles.googleBtnSub}>{translate(lang, 'authGoogleSub')}</Text>
-                  </View>
-                </SpringPressable>
+                </View>
+              )}
+            </LiquidGlass>
+          </FadeSlideIn>
 
-                {!!authError && (
-                  <View style={styles.errorBox}>
-                    <Text style={styles.errorText}>{authError}</Text>
-                  </View>
-                )}
-
-                {!!resolvedStandaloneUrl && (
-                  <View style={styles.browserFallbackWrap}>
-                    <Text style={styles.browserFallbackNote}>
-                      {translate(lang, 'authOpenBrowserNote')}
-                    </Text>
-                    {Platform.OS === 'web' ? (
-                      <Pressable
-                        onPress={() => {
-                          if (typeof window !== 'undefined') {
-                            window.open(resolvedStandaloneUrl, '_blank', 'noopener,noreferrer');
-                          }
-                        }}
-                        accessibilityRole="link"
-                        style={styles.openBrowserBtn}
-                      >
-                        <ExternalLink size={15} color={Colors.white} />
-                        <Text style={styles.openBrowserText}>
-                          {translate(lang, 'authOpenBrowserCta')}
-                        </Text>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        onPress={() => void Linking.openURL(resolvedStandaloneUrl)}
-                        style={styles.openBrowserBtn}
-                      >
-                        <ExternalLink size={15} color={Colors.white} />
-                        <Text style={styles.openBrowserText}>
-                          {translate(lang, 'authOpenBrowserCta')}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
-
-                <SpringPressable onPress={onClose} style={styles.secondaryBtn}>
-                  <Text style={styles.secondaryBtnText}>{translate(lang, 'authPreviewCta')}</Text>
-                </SpringPressable>
-              </LiquidGlass>
-            </FadeSlideIn>
-
-            <View style={styles.localBadge}>
-              <ShieldCheck size={16} color={Colors.sageText} />
-              <Text style={styles.localNote}>{translate(lang, 'authLocalNote')}</Text>
-            </View>
-          </ScrollView>
-        </View>
+          <View style={styles.localBadge}>
+            <ShieldCheck size={16} color={Colors.sageText} />
+            <Text style={styles.localNote}>{translate(lang, 'authLocalNote')}</Text>
+          </View>
+        </ScrollView>
       </View>
+    </View>
+  );
+}
+
+export function GoogleAuthScreen() {
+  return <GoogleAuthContent />;
+}
+
+interface GoogleAuthModalProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+export function GoogleAuthModal({ visible, onClose }: GoogleAuthModalProps) {
+  return (
+    <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={onClose}>
+      <GoogleAuthContent onClose={onClose} />
     </Modal>
   );
 }
