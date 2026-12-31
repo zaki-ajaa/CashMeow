@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Authenticated CashMeow user profile and synced app preferences (excluding device-local PIN code).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email",
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL",
+          "maxLength": 512
+        },
+        "language": {
+          "type": "string",
+          "description": "Preferred UI language (id or en)",
+          "pattern": "^(id|en)$"
+        },
+        "bolaOrenEnabled": {
+          "type": "boolean",
+          "description": "Whether floating Bola Oren orb is enabled"
+        },
+        "hideBalance": {
+          "type": "boolean",
+          "description": "Whether wallet balances are masked"
+        },
+        "monthlyBudgetTotal": {
+          "type": "number",
+          "description": "Monthly spending budget target in IDR"
+        },
+        "litePerformanceMode": {
+          "type": "boolean",
+          "description": "Whether reduced-effects GPU mode is enabled"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Account creation ISO timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Last sync ISO timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "name", "email", "language", "monthlyBudgetTotal", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet Pocket",
+      "description": "User financial pocket (bank, e-wallet, or cash) with current balance and visual accent.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^(bank|ewallet|cash)$"
+        },
+        "balance": {
+          "type": "number"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^(caramel|sand|sage|sky|lavender|teal|rose|plum)$"
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "name", "subtitle", "type", "balance", "accent", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Financial Transaction",
+      "description": "Single expense, income, or inter-wallet transfer entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^(expense|income|transfer)$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "categoryId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "walletId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "toWalletId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "type", "amount", "categoryId", "walletId", "title", "date", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Category Budget",
+      "description": "Monthly spending cap for a specific expense category.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "categoryId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "limitAmount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "categoryId", "limitAmount", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Savings Goal",
+      "description": "User savings target with accumulated progress.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "targetAmount": {
+          "type": "number"
+        },
+        "currentAmount": {
+          "type": "number"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^(caramel|sage|sand|rose)$"
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "title", "targetAmount", "currentAmount", "accent", "emoji", "updatedAt"]
+    },
+    "RecurringBill": {
+      "title": "Recurring Bill",
+      "description": "Monthly recurring bill reminder with due day and paid tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "amount": {
+          "type": "number"
+        },
+        "dueDay": {
+          "type": "number"
+        },
+        "categoryId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "walletId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lastPaidMonth": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "title", "amount", "dueDay", "categoryId", "walletId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserAccount",
+      "description": "Authenticated user profile and synced settings"
+    },
+    "/wallets/{walletId}": {
+      "schema": "Wallet",
+      "description": "User financial pockets (bank, e-wallet, cash)"
+    },
+    "/transactions/{txId}": {
+      "schema": "Transaction",
+      "description": "User income, expense, and transfer records"
+    },
+    "/budgets/{budgetId}": {
+      "schema": "Budget",
+      "description": "Monthly category spending limits"
+    },
+    "/goals/{goalId}": {
+      "schema": "Goal",
+      "description": "User savings goals"
+    },
+    "/recurringBills/{billId}": {
+      "schema": "RecurringBill",
+      "description": "Monthly recurring bills"
+    }
+  }
+}

@@ -42,6 +42,10 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
   onRequestPinSetup,
 }: TargetSettingsScreenProps) {
   const { gutter, bottomScrollPadding, scaleFont, isSmallPhone } = useResponsive();
+  const user = useCashMeowStore((s) => s.user);
+  const isAuthenticated = useCashMeowStore((s) => s.isAuthenticated);
+  const syncStatus = useCashMeowStore((s) => s.syncStatus);
+  const lastSyncedAt = useCashMeowStore((s) => s.lastSyncedAt);
   const goals = useCashMeowStore((s) => s.goals);
   const recurringBills = useCashMeowStore((s) => s.recurringBills);
   const wallets = useCashMeowStore((s) => s.wallets);
@@ -56,7 +60,9 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
   const toggleLitePerformanceMode = useCashMeowStore((s) => s.toggleLitePerformanceMode);
   const disablePin = useCashMeowStore((s) => s.disablePin);
   const setMonthlyBudgetTotal = useCashMeowStore((s) => s.setMonthlyBudgetTotal);
-  const signOutAndReset = useCashMeowStore((s) => s.signOutAndReset);
+  const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
+  const signOutAccount = useCashMeowStore((s) => s.signOutAccount);
+  const loadSampleDataToCloud = useCashMeowStore((s) => s.loadSampleDataToCloud);
 
   const [addGoalOpen, setAddGoalOpen] = useState(false);
   const [goalTitle, setGoalTitle] = useState('');
@@ -254,6 +260,87 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
         })}
       </View>
 
+      {/* Google Account & Cloud Sync Section */}
+      <Text style={[styles.sectionTitle, { fontSize: scaleFont(16), marginTop: 24, marginBottom: 12 }]}>
+        {translate(lang, 'accountSectionTitle')}
+      </Text>
+
+      <LiquidGlass radius={Radii.lg} variant="card" contentStyle={styles.settingsCard}>
+        <View style={styles.settingRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={styles.settingLabel}>
+              {isAuthenticated ? user?.name || 'Google Account' : translate(lang, 'accountNotConnected')}
+            </Text>
+            <Text style={styles.settingDesc}>
+              {isAuthenticated
+                ? translate(lang, 'accountConnectedAs', { email: user?.email || '' })
+                : translate(lang, 'syncBannerGuestDesc')}
+            </Text>
+            {isAuthenticated && !!lastSyncedAt && (
+              <Text style={[styles.settingDesc, { color: Colors.sageText, marginTop: 2 }]}>
+                ●{' '}
+                {translate(lang, 'accountLastSync', {
+                  time: new Date(lastSyncedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                })}
+              </Text>
+            )}
+          </View>
+          <View
+            style={{
+              backgroundColor: isAuthenticated ? Colors.sageSoft : Colors.caramelSoft,
+              borderRadius: Radii.pill,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '800',
+                color: isAuthenticated ? Colors.sageText : Colors.caramelDark,
+              }}
+            >
+              {syncStatus === 'synced'
+                ? translate(lang, 'syncStatusSynced')
+                : syncStatus === 'syncing'
+                ? translate(lang, 'syncStatusSyncing')
+                : translate(lang, 'syncStatusPreview')}
+            </Text>
+          </View>
+        </View>
+
+        {!isAuthenticated ? (
+          <Pressable
+            onPress={() => void signInWithGoogleAccount()}
+            style={[styles.submitBtn, { marginTop: 12 }]}
+          >
+            <Text style={styles.submitBtnText}>{translate(lang, 'authGoogleCta')}</Text>
+          </Pressable>
+        ) : (
+          <View style={{ marginTop: 10, gap: 8 }}>
+            <Pressable
+              onPress={() => void loadSampleDataToCloud()}
+              style={{
+                backgroundColor: Colors.caramelSoft,
+                borderRadius: 14,
+                paddingVertical: 11,
+                paddingHorizontal: 14,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: Colors.caramelDark }}>
+                {translate(lang, 'loadDemoCloudCta')}
+              </Text>
+              <Text style={{ fontSize: 11.5, color: Colors.textSecondary, marginTop: 2 }}>
+                {translate(lang, 'loadDemoCloudDesc')}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </LiquidGlass>
+
       {/* Settings Section */}
       <Text style={[styles.sectionTitle, { fontSize: scaleFont(16), marginTop: 24, marginBottom: 12 }]}>
         {translate(lang, 'settings')}
@@ -379,15 +466,38 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           </View>
         </View>
 
-        {/* Reset / Switch Account */}
-        <Pressable
-          onPress={() => void signOutAndReset()}
-          style={[styles.logoutRow, styles.settingDivider]}
-        >
-          <LogOut size={17} color={Colors.roseText} />
-          <Text style={styles.logoutText}>{translate(lang, 'logout')}</Text>
-        </Pressable>
+        {/* Sign Out / Sign In Google */}
+        {isAuthenticated ? (
+          <Pressable
+            onPress={() => void signOutAccount()}
+            style={[styles.logoutRow, styles.settingDivider]}
+          >
+            <LogOut size={17} color={Colors.roseText} />
+            <Text style={styles.logoutText}>{translate(lang, 'signOutGoogle')}</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => void signInWithGoogleAccount()}
+            style={[styles.logoutRow, styles.settingDivider]}
+          >
+            <Text style={[styles.logoutText, { color: Colors.caramelDark }]}>
+              {translate(lang, 'signInGoogleShort')}
+            </Text>
+          </Pressable>
+        )}
       </LiquidGlass>
+
+      <Text
+        style={{
+          textAlign: 'center',
+          fontSize: 11.5,
+          fontWeight: '700',
+          color: Colors.textMuted,
+          marginTop: 16,
+        }}
+      >
+        CashMeow v1.0.1 🐾
+      </Text>
 
       {/* Add Goal Keyboard-Safe Sheet */}
       <KeyboardModalSheet

@@ -71,6 +71,8 @@ export const HomeScreen = React.memo(function HomeScreen({
   } = useResponsive();
 
   const user = useCashMeowStore((s) => s.user);
+  const isAuthenticated = useCashMeowStore((s) => s.isAuthenticated);
+  const syncStatus = useCashMeowStore((s) => s.syncStatus);
   const wallets = useCashMeowStore((s) => s.wallets);
   const transactions = useCashMeowStore((s) => s.transactions);
   const categories = useCashMeowStore((s) => s.categories);
@@ -79,6 +81,9 @@ export const HomeScreen = React.memo(function HomeScreen({
   const toggleHideBalance = useCashMeowStore((s) => s.toggleHideBalance);
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
   const markBillPaid = useCashMeowStore((s) => s.markBillPaid);
+  const openAuthModal = useCashMeowStore((s) => s.openAuthModal);
+  const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
+  const syncWithBackendSummary = useCashMeowStore((s) => s.syncWithBackendSummary);
 
   const [activePocketIdx, setActivePocketIdx] = useState(0);
   const [expandedPocketId, setExpandedPocketId] = useState<string | null>(null);
@@ -162,10 +167,12 @@ export const HomeScreen = React.memo(function HomeScreen({
 
   const handleRefresh = () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-      triggerOrenNote(translate(lang, 'refreshedNote'), 'wink');
-    }, 520);
+    void syncWithBackendSummary().finally(() => {
+      setTimeout(() => {
+        setRefreshing(false);
+        triggerOrenNote(translate(lang, 'refreshedNote'), 'wink');
+      }, 360);
+    });
   };
 
   const handlePocketScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -225,6 +232,74 @@ export const HomeScreen = React.memo(function HomeScreen({
             </SpringPressable>
           </View>
         </View>
+
+        {!isAuthenticated ? (
+          <Pressable
+            onPress={() => void signInWithGoogleAccount()}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: Colors.white,
+              borderRadius: 16,
+              borderWidth: 1.4,
+              borderColor: Colors.caramel,
+              paddingVertical: 10,
+              paddingHorizontal: 13,
+              marginBottom: 14,
+              gap: 10,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: Colors.textPrimary }}>
+                {translate(lang, 'syncBannerGuestTitle')}
+              </Text>
+              <Text
+                style={{ fontSize: 11.5, fontWeight: '600', color: Colors.textMuted, marginTop: 1 }}
+              >
+                {translate(lang, 'syncBannerGuestDesc')}
+              </Text>
+            </View>
+            <View
+              style={{
+                backgroundColor: Colors.caramel,
+                borderRadius: Radii.pill,
+                paddingVertical: 7,
+                paddingHorizontal: 13,
+              }}
+            >
+              <Text style={{ color: Colors.white, fontSize: 12, fontWeight: '800' }}>
+                {translate(lang, 'syncBannerSignIn')}
+              </Text>
+            </View>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={openAuthModal}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: Colors.sageSoft,
+              borderRadius: Radii.pill,
+              paddingVertical: 6,
+              paddingHorizontal: 12,
+              marginBottom: 12,
+            }}
+          >
+            <Text
+              style={{ fontSize: 11.5, fontWeight: '700', color: Colors.sageText, flex: 1 }}
+              numberOfLines={1}
+            >
+              ● {user?.email || user?.name}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: Colors.sageText }}>
+              {syncStatus === 'syncing'
+                ? translate(lang, 'syncStatusSyncing')
+                : translate(lang, 'syncStatusSynced')}
+            </Text>
+          </Pressable>
+        )}
       </FadeSlideIn>
 
       {/* Full-Width 1-Pocket-Per-Card Carousel (Inspired by Main Pocket reference) */}

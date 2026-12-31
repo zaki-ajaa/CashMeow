@@ -6,6 +6,7 @@ import { formatCompactIDR, formatIDR } from '../utils/format';
 import { computeOrenMood, getHomeOrenQuote, getOrbMenuQuote } from '../data/orenQuotes';
 import { DEFAULT_CATEGORIES, createDemoSnapshot } from '../data/seedData';
 import { WALLET_PALETTES, getWalletPalette } from '../theme/walletColors';
+import { mergeByIdTimestamp, mergeCloudSettingsWithLocalPin } from '../utils/syncMerge';
 
 const demo = createDemoSnapshot('Raka', 'raka@cashmeow.app');
 
@@ -79,4 +80,47 @@ test('Wallet color palette provides 8 distinct color options', () => {
   assert.equal(WALLET_PALETTES.length, 8);
   assert.equal(getWalletPalette('sky').main, '#3D8CE0');
   assert.equal(getWalletPalette('lavender').main, '#8565E6');
+});
+
+test('Cloud sync merge resolves conflicts by latest updatedAt timestamp', () => {
+  const local = [
+    { id: 'w-1', balance: 100_000, updatedAt: '2026-12-30T10:00:00.000Z' },
+    { id: 'w-2', balance: 250_000, updatedAt: '2026-12-30T12:00:00.000Z' },
+  ];
+  const remote = [
+    { id: 'w-1', balance: 180_000, updatedAt: '2026-12-30T11:30:00.000Z' },
+    { id: 'w-2', balance: 200_000, updatedAt: '2026-12-30T09:00:00.000Z' },
+    { id: 'w-3', balance: 500_000, updatedAt: '2026-12-30T13:00:00.000Z' },
+  ];
+  const merged = mergeByIdTimestamp(local, remote);
+  assert.equal(merged.length, 3);
+  assert.equal(merged.find((w) => w.id === 'w-1')?.balance, 180_000);
+  assert.equal(merged.find((w) => w.id === 'w-2')?.balance, 250_000);
+  assert.equal(merged.find((w) => w.id === 'w-3')?.balance, 500_000);
+});
+
+test('Cloud settings sync preserves device-local PIN and biometric lock', () => {
+  const localSettings = {
+    ...demo.settings,
+    language: 'id' as const,
+    pinEnabled: true,
+    pinCode: '4829',
+    biometricEnabled: true,
+  };
+  const synced = mergeCloudSettingsWithLocalPin(
+    {
+      language: 'en',
+      bolaOrenEnabled: false,
+      hideBalance: true,
+      monthlyBudgetTotal: 6_000_000,
+      litePerformanceMode: true,
+    },
+    localSettings
+  );
+  assert.equal(synced.language, 'en');
+  assert.equal(synced.monthlyBudgetTotal, 6_000_000);
+  assert.equal(synced.hideBalance, true);
+  assert.equal(synced.pinEnabled, true);
+  assert.equal(synced.pinCode, '4829');
+  assert.equal(synced.biometricEnabled, true);
 });

@@ -5,19 +5,36 @@ export const translations = {
     appName: 'CashMeow',
     tagline: 'Atur cashflow kalem bareng Kucing Oren',
 
-    // Auth / Onboarding
+    // Auth / Cloud Sync
     authWelcome: 'Selamat datang di CashMeow',
-    authSubtitle: 'Catat cashflow dalam 2 detik bareng Kucing Oren & simpan otomatis ke akun Google kamu.',
+    authSubtitle:
+      'Catat cashflow dalam 2 detik bareng Kucing Oren & sinkronkan otomatis dengan akun Google kamu.',
     authGoogleCta: 'Lanjutkan dengan Google',
-    authGoogleSub: 'Tanpa sandi • Data otomatis sync antar HP',
-    authOrDivider: 'atau mulai lokal dulu',
-    authNameLabel: 'Nama Panggilan',
-    authNamePlaceholder: 'Contoh: Raka',
-    authEmailLabel: 'Akun Google (Email)',
-    authEmailPlaceholder: 'raka@gmail.com',
-    authStartCta: 'Masuk Tanpa Sandi',
-    authDemoCta: 'Coba Langsung dengan Data Demo',
-    authLocalNote: 'Login dengan akun Google yang sama di perangkat lain agar riwayat keuanganmu selalu tersinkronisasi.',
+    authGoogleSub: 'Tanpa sandi • Data otomatis sync antar perangkat',
+    authSigningIn: 'Menghubungkan akun Google...',
+    authPreviewCta: 'Jelajahi Preview Dulu',
+    authLocalNote:
+      'Login dengan akun Google yang sama di HP atau browser lain agar semua kantong & transaksi selalu tersinkronisasi.',
+    authOpenBrowserCta: 'Buka di Browser untuk Masuk',
+    authOpenBrowserNote:
+      'Jendela masuk Google terblokir di preview tertanam. Buka di tab browser baru untuk melanjutkan.',
+    syncBannerGuestTitle: 'Mode Preview',
+    syncBannerGuestDesc: 'Masuk dengan Google agar data tersimpan & sync lintas HP',
+    syncBannerSignIn: 'Masuk',
+    syncStatusSynced: 'Tersinkron',
+    syncStatusSyncing: 'Menyinkronkan...',
+    syncStatusPreview: 'Mode Preview',
+    syncStatusOffline: 'Offline',
+    syncStatusError: 'Perlu sinkronisasi',
+    accountSectionTitle: 'Akun Google & Sinkronisasi',
+    accountNotConnected: 'Belum masuk akun Google',
+    accountConnectedAs: 'Terhubung sebagai {email}',
+    accountLastSync: 'Terakhir sinkron: {time}',
+    loadDemoCloudCta: 'Isi Contoh Data Keuangan',
+    loadDemoCloudDesc: 'Tambahkan contoh kantong & transaksi ke akun kamu',
+    signOutGoogle: 'Keluar dari Akun Google',
+    signInGoogleShort: 'Masuk dengan Google',
+    signInPromptNote: 'Masuk dengan Google dulu ya biar catatanmu tersimpan aman lintas perangkat!',
     backAgainToExit: 'Tekan kembali sekali lagi untuk keluar',
     splashLoading: 'Menyiapkan dompet & Kucing Oren...',
 
@@ -57,7 +74,7 @@ export const translations = {
     noPocketActivity: 'Belum ada transaksi di kantong ini.',
     cashflowIn: 'Pemasukan',
     cashflowOut: 'Pengeluaran',
-    refreshedNote: 'Data kantong & cashflow udah fresh, Bos!',
+    refreshedNote: 'Data kantong & cashflow udah fresh dan tersinkron, Bos!',
     walletAllocation: 'Alokasi Saldo Kantong',
     recentTransfers: 'Riwayat Transfer',
     noTransfersYet: 'Belum ada transfer antar kantong.',
@@ -125,7 +142,7 @@ export const translations = {
 
     // Target & Settings
     targetTitle: 'Target & Pengaturan',
-    targetSubtitle: 'Tabungan, tagihan rutin & preferensi',
+    targetSubtitle: 'Tabungan, tagihan rutin & akun Google',
     savingsGoals: 'Target Tabungan',
     addGoal: 'Target Baru',
     deposit: 'Setor',
@@ -151,7 +168,7 @@ export const translations = {
     liteModeLabel: 'Mode Ringan (Hemat GPU)',
     liteModeDesc: 'Matikan efek blur melayang untuk HP spek ringan',
     monthlyBudgetSetting: 'Limit Budget Bulanan',
-    logout: 'Ganti Akun / Reset',
+    logout: 'Keluar Akun Google',
 
     // Bola Oren Menu
     orbQuickAdd: 'Catat Cepat',
@@ -186,19 +203,36 @@ export const translations = {
     appName: 'CashMeow',
     tagline: 'Calm daily cashflow with your Orange Cat',
 
-    // Auth / Onboarding
+    // Auth / Cloud Sync
     authWelcome: 'Welcome to CashMeow',
-    authSubtitle: 'Track cashflow in 2 seconds with your Orange Cat & sync seamlessly via your Google Account.',
+    authSubtitle:
+      'Track cashflow in 2 seconds with your Orange Cat & sync automatically across devices with Google.',
     authGoogleCta: 'Continue with Google',
     authGoogleSub: 'Passwordless • Auto-sync across devices',
-    authOrDivider: 'or start locally first',
-    authNameLabel: 'Nickname',
-    authNamePlaceholder: 'e.g. Raka',
-    authEmailLabel: 'Google Account (Email)',
-    authEmailPlaceholder: 'raka@gmail.com',
-    authStartCta: 'Continue Passwordless',
-    authDemoCta: 'Try Instantly with Demo Data',
-    authLocalNote: 'Sign in with the same Google Account on any device to keep your cashflow history synced.',
+    authSigningIn: 'Connecting Google Account...',
+    authPreviewCta: 'Explore Preview First',
+    authLocalNote:
+      'Sign in with the same Google Account on any phone or browser to keep all pockets & records synced.',
+    authOpenBrowserCta: 'Open in Browser to Sign In',
+    authOpenBrowserNote:
+      'Google Sign-In popup was blocked in the embedded preview. Open in a standalone browser tab to continue.',
+    syncBannerGuestTitle: 'Preview Mode',
+    syncBannerGuestDesc: 'Sign in with Google to save & sync across devices',
+    syncBannerSignIn: 'Sign In',
+    syncStatusSynced: 'Synced',
+    syncStatusSyncing: 'Syncing...',
+    syncStatusPreview: 'Preview Mode',
+    syncStatusOffline: 'Offline',
+    syncStatusError: 'Sync retry needed',
+    accountSectionTitle: 'Google Account & Sync',
+    accountNotConnected: 'Not signed in with Google yet',
+    accountConnectedAs: 'Connected as {email}',
+    accountLastSync: 'Last synced: {time}',
+    loadDemoCloudCta: 'Load Sample Financial Data',
+    loadDemoCloudDesc: 'Add sample pockets & transactions to your account',
+    signOutGoogle: 'Sign Out of Google',
+    signInGoogleShort: 'Sign in with Google',
+    signInPromptNote: 'Sign in with Google first so your records stay safely synced across devices!',
     backAgainToExit: 'Press back again to exit',
     splashLoading: 'Warming up wallets & Kucing Oren...',
 
@@ -306,7 +340,7 @@ export const translations = {
 
     // Target & Settings
     targetTitle: 'Goals & Settings',
-    targetSubtitle: 'Savings goals, recurring bills & preferences',
+    targetSubtitle: 'Savings goals, recurring bills & Google account',
     savingsGoals: 'Savings Goals',
     addGoal: 'New Goal',
     deposit: 'Top-up',
@@ -332,7 +366,7 @@ export const translations = {
     liteModeLabel: 'Lite Performance Mode',
     liteModeDesc: 'Disable floating blur for ultra-smooth low-end devices',
     monthlyBudgetSetting: 'Monthly Budget Limit',
-    logout: 'Switch Account / Reset',
+    logout: 'Sign Out of Google',
 
     // Bola Oren Menu
     orbQuickAdd: 'Quick Add',

@@ -1,19 +1,20 @@
 import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
+  Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import Svg, { Path } from 'react-native-svg';
-import { Delete, Fingerprint, ShieldCheck } from 'lucide-react-native';
+import { Delete, ExternalLink, Fingerprint, ShieldCheck, X } from 'lucide-react-native';
 import { Colors, Radii } from '../theme/tokens';
 import { useResponsive } from '../theme/useResponsive';
 import { KucingOren } from './KucingOren';
@@ -22,8 +23,9 @@ import { AmbientBackdrop } from './AmbientBackdrop';
 import { FadeSlideIn, SpringPressable } from './Motion';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
+import { getStandaloneSignInUrl, isEmbeddedIframe } from '../services/firebase';
 
-function GoogleMark({ size = 18 }: { size?: number }) {
+export function GoogleMark({ size = 18 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
@@ -46,62 +48,61 @@ function GoogleMark({ size = 18 }: { size?: number }) {
   );
 }
 
-export function LocalAuthScreen() {
+interface GoogleAuthModalProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+export function GoogleAuthModal({ visible, onClose }: GoogleAuthModalProps) {
   const { safeTop, safeBottom, gutter, contentWidth } = useResponsive();
   const settings = useCashMeowStore((s) => s.settings);
+  const authBusy = useCashMeowStore((s) => s.authBusy);
+  const authError = useCashMeowStore((s) => s.authError);
+  const standaloneBrowserUrl = useCashMeowStore((s) => s.standaloneBrowserUrl);
   const setLanguage = useCashMeowStore((s) => s.setLanguage);
-  const signInLocal = useCashMeowStore((s) => s.signInLocal);
+  const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [googleSheetOpen, setGoogleSheetOpen] = useState(false);
   const lang = settings.language;
-
-  const handleGoogleQuickSignIn = () => {
-    const cleanEmail = email.trim() || 'raka@gmail.com';
-    const derivedName =
-      name.trim() ||
-      cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-    setGoogleSheetOpen(false);
-    void signInLocal(derivedName, cleanEmail, true);
-  };
+  const embedded = Platform.OS === 'web' && isEmbeddedIframe();
+  const resolvedStandaloneUrl = standaloneBrowserUrl || (embedded ? getStandaloneSignInUrl() : '');
 
   return (
-    <View style={styles.authOuter}>
-      <View style={[styles.authRoot, { width: Platform.OS === 'web' ? contentWidth : '100%' }]}>
-        <AmbientBackdrop />
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+    <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={onClose}>
+      <View style={styles.authOuter}>
+        <View style={[styles.authRoot, { width: Platform.OS === 'web' ? contentWidth : '100%' }]}>
+          <AmbientBackdrop />
           <ScrollView
             contentContainerStyle={{
               flexGrow: 1,
               paddingTop: safeTop + 14,
-              paddingBottom: safeBottom + 20,
+              paddingBottom: safeBottom + 24,
               paddingHorizontal: gutter + 4,
               justifyContent: 'space-between',
             }}
-            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* Top Bar — properly respects Android status bar inset */}
+            {/* Top Bar */}
             <View style={styles.authTopRow}>
               <View style={styles.brandChip}>
                 <Text style={styles.authBrand}>CashMeow 🐾</Text>
               </View>
-              <View style={styles.langSwitch}>
-                <Pressable
-                  onPress={() => setLanguage('id')}
-                  style={[styles.langBtn, lang === 'id' && styles.langBtnActive]}
-                >
-                  <Text style={[styles.langText, lang === 'id' && styles.langTextActive]}>ID</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setLanguage('en')}
-                  style={[styles.langBtn, lang === 'en' && styles.langBtnActive]}
-                >
-                  <Text style={[styles.langText, lang === 'en' && styles.langTextActive]}>EN</Text>
+              <View style={styles.topRightRow}>
+                <View style={styles.langSwitch}>
+                  <Pressable
+                    onPress={() => setLanguage('id')}
+                    style={[styles.langBtn, lang === 'id' && styles.langBtnActive]}
+                  >
+                    <Text style={[styles.langText, lang === 'id' && styles.langTextActive]}>ID</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setLanguage('en')}
+                    style={[styles.langBtn, lang === 'en' && styles.langBtnActive]}
+                  >
+                    <Text style={[styles.langText, lang === 'en' && styles.langTextActive]}>EN</Text>
+                  </Pressable>
+                </View>
+                <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
+                  <X size={18} color={Colors.textSecondary} />
                 </Pressable>
               </View>
             </View>
@@ -109,67 +110,80 @@ export function LocalAuthScreen() {
             {/* Hero Mascot */}
             <FadeSlideIn delay={30} offsetY={12} style={styles.heroCenter}>
               <View style={styles.heroBadge}>
-                <KucingOren mood="wink" size={82} />
+                <Image
+                  source={require('../../assets/icon.png')}
+                  style={{ width: 102, height: 102, borderRadius: 30 }}
+                  resizeMode="cover"
+                />
               </View>
               <Text style={styles.heroTitle}>{translate(lang, 'authWelcome')}</Text>
               <Text style={styles.heroSubtitle}>{translate(lang, 'authSubtitle')}</Text>
             </FadeSlideIn>
 
-            {/* Auth Card: Passwordless Google Account First + Quick Form */}
-            <FadeSlideIn delay={90} offsetY={14}>
+            {/* Pure Passwordless Google Sign-In Card */}
+            <FadeSlideIn delay={80} offsetY={14}>
               <LiquidGlass radius={Radii.lg} variant="strong" contentStyle={styles.authCard}>
-                {/* Passwordless Google Account CTA */}
                 <SpringPressable
-                  onPress={() => setGoogleSheetOpen(true)}
+                  onPress={() => void signInWithGoogleAccount()}
                   style={styles.googleBtn}
                 >
-                  <GoogleMark size={20} />
+                  {authBusy ? (
+                    <ActivityIndicator size="small" color={Colors.caramel} />
+                  ) : (
+                    <GoogleMark size={22} />
+                  )}
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.googleBtnTitle}>{translate(lang, 'authGoogleCta')}</Text>
+                    <Text style={styles.googleBtnTitle}>
+                      {authBusy
+                        ? translate(lang, 'authSigningIn')
+                        : translate(lang, 'authGoogleCta')}
+                    </Text>
                     <Text style={styles.googleBtnSub}>{translate(lang, 'authGoogleSub')}</Text>
                   </View>
                 </SpringPressable>
 
-                <View style={styles.dividerRow}>
-                  <View style={styles.dividerLine} />
-                  <Text style={styles.dividerText}>{translate(lang, 'authOrDivider')}</Text>
-                  <View style={styles.dividerLine} />
-                </View>
+                {!!authError && (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{authError}</Text>
+                  </View>
+                )}
 
-                <Text style={styles.inputLabel}>{translate(lang, 'authNameLabel')}</Text>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder={translate(lang, 'authNamePlaceholder')}
-                  placeholderTextColor={Colors.textMuted}
-                  style={styles.input}
-                />
+                {!!resolvedStandaloneUrl && (
+                  <View style={styles.browserFallbackWrap}>
+                    <Text style={styles.browserFallbackNote}>
+                      {translate(lang, 'authOpenBrowserNote')}
+                    </Text>
+                    {Platform.OS === 'web' ? (
+                      <Pressable
+                        onPress={() => {
+                          if (typeof window !== 'undefined') {
+                            window.open(resolvedStandaloneUrl, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                        accessibilityRole="link"
+                        style={styles.openBrowserBtn}
+                      >
+                        <ExternalLink size={15} color={Colors.white} />
+                        <Text style={styles.openBrowserText}>
+                          {translate(lang, 'authOpenBrowserCta')}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        onPress={() => void Linking.openURL(resolvedStandaloneUrl)}
+                        style={styles.openBrowserBtn}
+                      >
+                        <ExternalLink size={15} color={Colors.white} />
+                        <Text style={styles.openBrowserText}>
+                          {translate(lang, 'authOpenBrowserCta')}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
 
-                <Text style={[styles.inputLabel, { marginTop: 12 }]}>
-                  {translate(lang, 'authEmailLabel')}
-                </Text>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder={translate(lang, 'authEmailPlaceholder')}
-                  placeholderTextColor={Colors.textMuted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-
-                <SpringPressable
-                  onPress={() => void signInLocal(name || 'Raka', email, false)}
-                  style={styles.primaryBtn}
-                >
-                  <Text style={styles.primaryBtnText}>{translate(lang, 'authStartCta')}</Text>
-                </SpringPressable>
-
-                <SpringPressable
-                  onPress={() => void signInLocal(name || 'Raka', email, true)}
-                  style={styles.secondaryBtn}
-                >
-                  <Text style={styles.secondaryBtnText}>{translate(lang, 'authDemoCta')}</Text>
+                <SpringPressable onPress={onClose} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>{translate(lang, 'authPreviewCta')}</Text>
                 </SpringPressable>
               </LiquidGlass>
             </FadeSlideIn>
@@ -179,65 +193,9 @@ export function LocalAuthScreen() {
               <Text style={styles.localNote}>{translate(lang, 'authLocalNote')}</Text>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
-
-        {/* Passwordless Google Account Picker Sheet */}
-        {googleSheetOpen && (
-          <Modal
-            visible
-            transparent
-            animationType="fade"
-            onRequestClose={() => setGoogleSheetOpen(false)}
-          >
-            <View style={styles.googleModalBackdrop}>
-              <LiquidGlass
-                tier="floating"
-                radius={26}
-                variant="strong"
-                style={styles.googleModalWrap}
-                contentStyle={styles.googleModalCard}
-              >
-                <View style={styles.googleModalHead}>
-                  <GoogleMark size={22} />
-                  <Text style={styles.googleModalTitle}>{translate(lang, 'authGoogleCta')}</Text>
-                </View>
-                <Text style={styles.googleModalDesc}>
-                  {lang === 'id'
-                    ? 'Masukkan email akun Google kamu untuk mengaitkan profil CashMeow tanpa sandi (siap sync cloud saat Firebase diaktifkan).'
-                    : 'Enter your Google email to link your passwordless CashMeow profile (ready for cloud sync once Firebase is connected).'}
-                </Text>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="nama@gmail.com"
-                  placeholderTextColor={Colors.textMuted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                <View style={styles.googleModalActions}>
-                  <Pressable
-                    onPress={() => setGoogleSheetOpen(false)}
-                    style={styles.googleCancelBtn}
-                  >
-                    <Text style={styles.googleCancelText}>{translate(lang, 'cancel')}</Text>
-                  </Pressable>
-                  <SpringPressable
-                    onPress={handleGoogleQuickSignIn}
-                    containerStyle={{ flex: 1 }}
-                    style={styles.googleConfirmBtn}
-                  >
-                    <Text style={styles.googleConfirmText}>
-                      {lang === 'id' ? 'Lanjutkan' : 'Continue'}
-                    </Text>
-                  </SpringPressable>
-                </View>
-              </LiquidGlass>
-            </View>
-          </Modal>
-        )}
+        </View>
       </View>
-    </View>
+    </Modal>
   );
 }
 
@@ -406,6 +364,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
+  topRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.white,
+    borderWidth: 1.3,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   brandChip: {
     backgroundColor: Colors.white,
     borderWidth: 1.3,
@@ -446,11 +419,11 @@ const styles = StyleSheet.create({
   heroCenter: {
     alignItems: 'center',
     gap: 8,
-    marginVertical: 12,
+    marginVertical: 14,
   },
   heroBadge: {
-    width: 108,
-    height: 108,
+    width: 112,
+    height: 112,
     borderRadius: 34,
     backgroundColor: Colors.white,
     borderWidth: 2.2,
@@ -479,7 +452,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   authCard: {
-    padding: 18,
+    padding: 20,
   },
   googleBtn: {
     flexDirection: 'row',
@@ -487,18 +460,18 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: Colors.white,
     borderRadius: 16,
-    borderWidth: 1.6,
-    borderColor: Colors.cardBorder,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    borderWidth: 1.8,
+    borderColor: Colors.caramel,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     shadowColor: Colors.shadowWarm,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 2,
   },
   googleBtnTitle: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
@@ -506,57 +479,54 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
     color: Colors.textMuted,
-    marginTop: 1,
+    marginTop: 2,
   },
-  dividerRow: {
+  errorBox: {
+    marginTop: 12,
+    backgroundColor: Colors.roseSoft,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  errorText: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '700',
+    color: Colors.roseText,
+  },
+  browserFallbackWrap: {
+    marginTop: 12,
+    backgroundColor: Colors.cardSoft,
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+  },
+  browserFallbackNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  openBrowserBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginVertical: 14,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: Colors.divider,
-  },
-  dividerText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: Colors.textMuted,
-  },
-  inputLabel: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    marginBottom: 5,
-  },
-  input: {
-    backgroundColor: Colors.white,
-    borderRadius: 14,
-    borderWidth: 1.3,
-    borderColor: Colors.cardBorder,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 14.5,
-    color: Colors.textPrimary,
-  },
-  primaryBtn: {
-    marginTop: 16,
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: Colors.caramel,
     borderRadius: Radii.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 16,
   },
-  primaryBtnText: {
+  openBrowserText: {
     color: Colors.white,
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '800',
   },
   secondaryBtn: {
-    marginTop: 10,
+    marginTop: 12,
     backgroundColor: Colors.caramelSoft,
     borderRadius: Radii.pill,
-    paddingVertical: 12.5,
+    paddingVertical: 13,
     alignItems: 'center',
   },
   secondaryBtnText: {
@@ -577,65 +547,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: Colors.textMuted,
     fontWeight: '600',
-  },
-  googleModalBackdrop: {
-    flex: 1,
-    backgroundColor: Colors.glassBackdrop,
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-  },
-  googleModalWrap: {
-    width: '100%',
-    maxWidth: 360,
-    alignSelf: 'center',
-  },
-  googleModalCard: {
-    padding: 20,
-  },
-  googleModalHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 8,
-  },
-  googleModalTitle: {
-    fontSize: 16.5,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-  },
-  googleModalDesc: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: Colors.textSecondary,
-    marginBottom: 14,
-  },
-  googleModalActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  googleCancelBtn: {
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.cardSoft,
-    justifyContent: 'center',
-  },
-  googleCancelText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  googleConfirmBtn: {
-    paddingVertical: 12,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.caramel,
-    alignItems: 'center',
-  },
-  googleConfirmText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: Colors.white,
   },
   pinRoot: {
     flex: 1,

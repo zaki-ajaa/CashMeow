@@ -1,0 +1,352 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection users (ID: {userId} == Firebase Auth UID):
+//   uid (string <= 128, required, immutable), name (string 1..80, required),
+//   email (string <= 160, required), photoUrl (string URL <= 512, optional),
+//   language ('id'|'en', required), bolaOrenEnabled (bool, required),
+//   hideBalance (bool, required), monthlyBudgetTotal (number 100000..1e11, required),
+//   litePerformanceMode (bool, required), createdAt (string <= 40, required, immutable),
+//   updatedAt (string <= 40, required).
+// - Collection wallets (ID: {walletId}):
+//   id (string <= 80, required, immutable), ownerId (string <= 128, required, immutable),
+//   name (string 1..60, required), subtitle (string <= 80, required),
+//   type ('bank'|'ewallet'|'cash', required), balance (number 0..1e12, required),
+//   accent ('caramel'|'sand'|'sage'|'sky'|'lavender'|'teal'|'rose'|'plum', required),
+//   isPrimary (bool, optional), updatedAt (string <= 40, required).
+// - Collection transactions (ID: {txId}):
+//   id (string <= 80, required, immutable), ownerId (string <= 128, required, immutable),
+//   type ('expense'|'income'|'transfer', required), amount (number >0..1e12, required),
+//   categoryId (string 1..40, required), walletId (string 1..80, required),
+//   toWalletId (string <= 80, optional), title (string 1..120, required),
+//   note (string <= 300, optional), date (string 1..40, required),
+//   updatedAt (string <= 40, required).
+// - Collection budgets (ID: {budgetId}):
+//   id (string <= 180, required, immutable), ownerId (string <= 128, required, immutable),
+//   categoryId (string 1..40, required), limitAmount (number 0..1e12, required),
+//   updatedAt (string <= 40, required).
+// - Collection goals (ID: {goalId}):
+//   id (string <= 80, required, immutable), ownerId (string <= 128, required, immutable),
+//   title (string 1..100, required), targetAmount (number >0..1e12, required),
+//   currentAmount (number 0..1e12, required), accent ('caramel'|'sage'|'sand'|'rose', required),
+//   emoji (string 1..16, required), updatedAt (string <= 40, required).
+// - Collection recurringBills (ID: {billId}):
+//   id (string <= 80, required, immutable), ownerId (string <= 128, required, immutable),
+//   title (string 1..100, required), amount (number >0..1e12, required),
+//   dueDay (number 1..31, required), categoryId (string 1..40, required),
+//   walletId (string 1..80, required), lastPaidMonth (string YYYY-MM <= 10, optional),
+//   updatedAt (string <= 40, required).
+//
+// Access Matrix:
+// - users/{userId} -> get/delete: owner (request.auth.uid == userId); list: denied;
+//   create: owner with uid == userId & isValidUser; update: owner with immutable uid/createdAt & isValidUser.
+// - wallets, transactions, budgets, goals, recurringBills ->
+//   get/list/delete: owner only (resource.data.ownerId == request.auth.uid);
+//   create: owner only (request.resource.data.ownerId == request.auth.uid && request.resource.data.id == docId & isValidX);
+//   update: owner only (resource.data.ownerId == request.auth.uid && immutable id/ownerId & isValidX).
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isNewDocOwner(docId) {
+      return isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == docId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmailOrEmpty(email) {
+      return email is string
+        && email.size() <= 160
+        && (email.size() == 0 || email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$"));
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 512
+        && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(data, [
+          'uid',
+          'name',
+          'email',
+          'language',
+          'bolaOrenEnabled',
+          'hideBalance',
+          'monthlyBudgetTotal',
+          'litePerformanceMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'uid',
+          'name',
+          'email',
+          'photoUrl',
+          'language',
+          'bolaOrenEnabled',
+          'hideBalance',
+          'monthlyBudgetTotal',
+          'litePerformanceMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidEmailOrEmpty(data.email)
+        && (!('photoUrl' in data) || isValidUrl(data.photoUrl))
+        && data.language is string && data.language in ['id', 'en']
+        && data.bolaOrenEnabled is bool
+        && data.hideBalance is bool
+        && data.monthlyBudgetTotal is number
+        && data.monthlyBudgetTotal >= 100000
+        && data.monthlyBudgetTotal <= 100000000000
+        && data.litePerformanceMode is bool
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidWallet(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'name',
+          'subtitle',
+          'type',
+          'balance',
+          'accent',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'name',
+          'subtitle',
+          'type',
+          'balance',
+          'accent',
+          'isPrimary',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 80
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.subtitle is string && data.subtitle.size() <= 80
+        && data.type is string && data.type in ['bank', 'ewallet', 'cash']
+        && data.balance is number && data.balance >= 0 && data.balance <= 1000000000000
+        && data.accent is string
+        && data.accent in ['caramel', 'sand', 'sage', 'sky', 'lavender', 'teal', 'rose', 'plum']
+        && (!('isPrimary' in data) || data.isPrimary is bool)
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTransaction(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'type',
+          'amount',
+          'categoryId',
+          'walletId',
+          'title',
+          'date',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'type',
+          'amount',
+          'categoryId',
+          'walletId',
+          'toWalletId',
+          'title',
+          'note',
+          'date',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 80
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.type is string && data.type in ['expense', 'income', 'transfer']
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000000
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.walletId is string && data.walletId.size() >= 1 && data.walletId.size() <= 80
+        && (!('toWalletId' in data) || (data.toWalletId is string && data.toWalletId.size() <= 80))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidBudget(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'categoryId',
+          'limitAmount',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'categoryId',
+          'limitAmount',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 180
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.limitAmount is number && data.limitAmount >= 0 && data.limitAmount <= 1000000000000
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidGoal(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'title',
+          'targetAmount',
+          'currentAmount',
+          'accent',
+          'emoji',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'title',
+          'targetAmount',
+          'currentAmount',
+          'accent',
+          'emoji',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 80
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.targetAmount is number && data.targetAmount > 0 && data.targetAmount <= 1000000000000
+        && data.currentAmount is number && data.currentAmount >= 0 && data.currentAmount <= 1000000000000
+        && data.accent is string && data.accent in ['caramel', 'sage', 'sand', 'rose']
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidRecurringBill(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'title',
+          'amount',
+          'dueDay',
+          'categoryId',
+          'walletId',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'title',
+          'amount',
+          'dueDay',
+          'categoryId',
+          'walletId',
+          'lastPaidMonth',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 80
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000000
+        && data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.walletId is string && data.walletId.size() >= 1 && data.walletId.size() <= 80
+        && (!('lastPaidMonth' in data) || (data.lastPaidMonth is string && data.lastPaidMonth.size() <= 10 && data.lastPaidMonth.matches("^[0-9]{4}-[0-9]{2}$")))
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUser(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt'])
+        && isValidUser(request.resource.data);
+    }
+
+    match /wallets/{walletId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(walletId)
+        && isValidWallet(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && isValidWallet(request.resource.data);
+    }
+
+    match /transactions/{txId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(txId)
+        && isValidTransaction(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && isValidTransaction(request.resource.data);
+    }
+
+    match /budgets/{budgetId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(budgetId)
+        && isValidBudget(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && isValidBudget(request.resource.data);
+    }
+
+    match /goals/{goalId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(goalId)
+        && isValidGoal(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && isValidGoal(request.resource.data);
+    }
+
+    match /recurringBills/{billId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(billId)
+        && isValidRecurringBill(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && isValidRecurringBill(request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

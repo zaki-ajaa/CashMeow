@@ -18,7 +18,7 @@ import { FloatingTabBar, TAB_ORDER, TabKey } from './src/components/FloatingTabB
 import { AmbientBackdrop } from './src/components/AmbientBackdrop';
 import { BolaOren } from './src/components/BolaOren';
 import { SplashIntro } from './src/components/SplashIntro';
-import { LocalAuthScreen, PinLockModal } from './src/components/AuthAndPin';
+import { GoogleAuthModal, PinLockModal } from './src/components/AuthAndPin';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { WalletsScreen } from './src/screens/WalletsScreen';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
@@ -41,6 +41,8 @@ function CashMeowAppShell() {
   const hydrated = useCashMeowStore((s) => s.hydrated);
   const locked = useCashMeowStore((s) => s.locked);
   const user = useCashMeowStore((s) => s.user);
+  const authModalOpen = useCashMeowStore((s) => s.authModalOpen);
+  const closeAuthModal = useCashMeowStore((s) => s.closeAuthModal);
   const transactions = useCashMeowStore((s) => s.transactions);
   const language = useCashMeowStore((s) => s.settings.language);
   const monthlyBudgetTotal = useCashMeowStore((s) => s.settings.monthlyBudgetTotal);
@@ -246,15 +248,6 @@ function CashMeowAppShell() {
     );
   }
 
-  if (!user) {
-    return (
-      <>
-        <StatusBar style="dark" />
-        <LocalAuthScreen />
-      </>
-    );
-  }
-
   return (
     <>
       <StatusBar style="dark" />
@@ -364,6 +357,10 @@ function CashMeowAppShell() {
                 setPinSetupOpen(false);
               }}
             />
+          )}
+
+          {authModalOpen && (
+            <GoogleAuthModal visible={authModalOpen} onClose={closeAuthModal} />
           )}
 
           {showSplash && (

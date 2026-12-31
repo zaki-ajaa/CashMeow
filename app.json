@@ -2,7 +2,8 @@
   "expo": {
     "name": "CashMeow",
     "slug": "cashmeow",
-    "version": "1.0.0",
+    "scheme": "cashmeow",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,9 +14,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cashmeow.app"
+      "bundleIdentifier": "com.cashmeow.app",
+      "buildNumber": "2"
     },
     "android": {
+      "versionCode": 2,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -28,7 +31,8 @@
       "bundler": "metro"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser"
     ]
   }
 }

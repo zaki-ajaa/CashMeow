@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Radii } from '../theme/tokens';
-import { KucingOren, PawWatermark } from './KucingOren';
+import { PawWatermark } from './KucingOren';
 import { Language } from '../types/models';
 import { translate } from '../i18n/translations';
 
@@ -161,7 +161,11 @@ export function SplashIntro({ lang, onFinish }: SplashIntroProps) {
             { transform: [{ scale: catScale }, { rotate: spin }] },
           ]}
         >
-          <KucingOren mood="wink" size={96} />
+          <Image
+            source={require('../../assets/icon.png')}
+            style={{ width: 126, height: 126, borderRadius: 36 }}
+            resizeMode="cover"
+          />
         </Animated.View>
 
         <Animated.View

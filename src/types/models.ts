@@ -6,11 +6,16 @@ export type TransactionType = 'expense' | 'income' | 'transfer';
 
 export type CatMood = 'sultan' | 'chill' | 'curious' | 'panic' | 'wink';
 
+export type SyncStatus = 'preview' | 'syncing' | 'synced' | 'offline' | 'error';
+
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
+  photoUrl?: string;
+  authProvider?: 'google' | 'preview';
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type WalletAccent =
@@ -25,12 +30,14 @@ export type WalletAccent =
 
 export interface Wallet {
   id: string;
+  ownerId?: string;
   name: string;
   subtitle: string;
   type: WalletType;
   balance: number;
   accent: WalletAccent;
   isPrimary?: boolean;
+  updatedAt?: string;
 }
 
 export interface Category {
@@ -55,6 +62,7 @@ export interface Category {
 
 export interface Transaction {
   id: string;
+  ownerId?: string;
   type: TransactionType;
   amount: number;
   categoryId: string;
@@ -63,30 +71,38 @@ export interface Transaction {
   title: string;
   note?: string;
   date: string; // ISO string
+  updatedAt?: string;
 }
 
 export interface Budget {
+  id?: string;
+  ownerId?: string;
   categoryId: string;
   limitAmount: number;
+  updatedAt?: string;
 }
 
 export interface Goal {
   id: string;
+  ownerId?: string;
   title: string;
   targetAmount: number;
   currentAmount: number;
   accent: 'caramel' | 'sage' | 'sand' | 'rose';
   emoji: string;
+  updatedAt?: string;
 }
 
 export interface RecurringBill {
   id: string;
+  ownerId?: string;
   title: string;
   amount: number;
   dueDay: number; // 1-31
   categoryId: string;
   walletId: string;
   lastPaidMonth?: string; // YYYY-MM
+  updatedAt?: string;
 }
 
 export interface AppSettings {
@@ -94,7 +110,7 @@ export interface AppSettings {
   bolaOrenEnabled: boolean;
   hideBalance: boolean;
   pinEnabled: boolean;
-  pinCode: string; // 4 digits when enabled
+  pinCode: string; // 4 digits when enabled (kept device-local)
   biometricEnabled: boolean;
   monthlyBudgetTotal: number;
   litePerformanceMode: boolean;
@@ -108,6 +124,7 @@ export interface CashMeowSnapshot {
   goals: Goal[];
   recurringBills: RecurringBill[];
   settings: AppSettings;
+  updatedAt?: string;
 }
 
 export interface OrenFloatingNote {
