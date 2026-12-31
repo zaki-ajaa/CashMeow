@@ -259,6 +259,60 @@
         }
       },
       "required": ["id", "ownerId", "title", "amount", "dueDay", "categoryId", "walletId", "updatedAt"]
+    },
+    "Category": {
+      "title": "Custom Category",
+      "description": "User-defined or customized expense/income category with icon, color, and Magic Input keywords.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "categoryKey": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "nameId": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "nameEn": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^(expense|income)$"
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "softBg": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "keywords": {
+          "type": "array"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "ownerId", "categoryKey", "nameId", "nameEn", "type", "icon", "color", "softBg", "keywords", "updatedAt"]
     }
   },
   "firestore": {
@@ -285,6 +339,10 @@
     "/recurringBills/{billId}": {
       "schema": "RecurringBill",
       "description": "Monthly recurring bills"
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "User custom and overridden expense/income categories"
     }
   }
 }

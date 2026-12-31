@@ -40,24 +40,38 @@ export interface Wallet {
   updatedAt?: string;
 }
 
+export type CategoryIconName =
+  | 'utensils'
+  | 'coffee'
+  | 'bike'
+  | 'home'
+  | 'shopping-bag'
+  | 'sparkles'
+  | 'briefcase'
+  | 'gift'
+  | 'receipt'
+  | 'heart'
+  | 'car'
+  | 'gamepad-2'
+  | 'book-open'
+  | 'dumbbell'
+  | 'plane'
+  | 'smartphone'
+  | 'tag';
+
 export interface Category {
   id: string;
+  ownerId?: string;
   nameId: string;
   nameEn: string;
   type: 'expense' | 'income';
-  icon:
-    | 'utensils'
-    | 'coffee'
-    | 'bike'
-    | 'home'
-    | 'shopping-bag'
-    | 'sparkles'
-    | 'briefcase'
-    | 'gift'
-    | 'receipt';
+  icon: CategoryIconName;
   color: string;
   softBg: string;
   keywords: string[];
+  isCustom?: boolean;
+  hidden?: boolean;
+  updatedAt?: string;
 }
 
 export interface Transaction {
@@ -123,6 +137,7 @@ export interface CashMeowSnapshot {
   budgets: Budget[];
   goals: Goal[];
   recurringBills: RecurringBill[];
+  categories?: Category[];
   settings: AppSettings;
   updatedAt?: string;
 }

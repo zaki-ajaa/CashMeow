@@ -142,7 +142,7 @@ function sendMobileOAuthBridgePage(res, { baseRedirectUri, idToken, oauthError }
 <body>
   <div class="card">
     <div class="badge">Akun Google Terverifikasi</div>
-    <h1>Kembali ke CashMeow 🐾</h1>
+    <h1>Kembali ke CashMeow</h1>
     <p>Menghubungkan akun Google kamu ke aplikasi CashMeow. Ketuk tombol di bawah jika belum berpindah otomatis.</p>
     <a id="open-app" class="btn" href=${JSON.stringify(deepLink)}>Buka Aplikasi CashMeow</a>
     <a id="open-intent" class="sublink" href=${JSON.stringify(androidIntentLink)}>Alternatif Buka di Android</a>

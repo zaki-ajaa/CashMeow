@@ -1,4 +1,4 @@
-import { AppSettings } from '../types/models';
+import { AppSettings, Category } from '../types/models';
 import { DEFAULT_SETTINGS } from '../data/seedData';
 
 export interface CloudSettingsFields {
@@ -7,6 +7,10 @@ export interface CloudSettingsFields {
   hideBalance?: boolean;
   monthlyBudgetTotal?: number;
   litePerformanceMode?: boolean;
+}
+
+export interface CloudCategoryOverride extends Category {
+  categoryKey?: string;
 }
 
 /**
@@ -33,6 +37,57 @@ export function mergeByIdTimestamp<T extends { id: string; updatedAt?: string }>
     }
   }
   return Array.from(map.values());
+}
+
+/**
+ * Merges default built-in categories with user-customized / custom cloud categories.
+ * - Cloud entries matching a built-in categoryKey override the built-in entry (or hide it when hidden === true).
+ * - New custom cloud entries are appended cleanly.
+ */
+export function mergeDynamicCategories(
+  defaults: Category[],
+  cloudCategories: CloudCategoryOverride[]
+): Category[] {
+  const overrideMap = new Map<string, CloudCategoryOverride>();
+  const extras: Category[] = [];
+
+  for (const c of cloudCategories) {
+    const key = c.categoryKey || c.id;
+    overrideMap.set(key, c);
+  }
+
+  const result: Category[] = [];
+  const defaultIds = new Set(defaults.map((d) => d.id));
+
+  for (const def of defaults) {
+    const ov = overrideMap.get(def.id);
+    if (ov) {
+      if (!ov.hidden) {
+        result.push({
+          ...def,
+          ...ov,
+          id: def.id,
+          keywords: Array.isArray(ov.keywords) ? ov.keywords : def.keywords,
+        });
+      }
+    } else {
+      result.push(def);
+    }
+  }
+
+  for (const c of cloudCategories) {
+    const key = c.categoryKey || c.id;
+    if (!defaultIds.has(key) && !c.hidden) {
+      extras.push({
+        ...c,
+        id: key,
+        isCustom: true,
+        keywords: Array.isArray(c.keywords) ? c.keywords : [],
+      });
+    }
+  }
+
+  return [...result, ...extras];
 }
 
 /**

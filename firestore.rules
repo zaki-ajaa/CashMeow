@@ -33,14 +33,20 @@ rules_version = '2';
 // - Collection recurringBills (ID: {billId}):
 //   id (string <= 80, required, immutable), ownerId (string <= 128, required, immutable),
 //   title (string 1..100, required), amount (number >0..1e12, required),
-//   dueDay (number 1..31, required), categoryId (string 1..40, required),
+//   dueDay (int 1..31, required), categoryId (string 1..60, required),
 //   walletId (string 1..80, required), lastPaidMonth (string YYYY-MM <= 10, optional),
 //   updatedAt (string <= 40, required).
+// - Collection categories (ID: {categoryId}):
+//   id (string 1..190, required, immutable), ownerId (string <= 128, required, immutable),
+//   categoryKey (string 1..60, required, immutable), nameId (string 1..60, required),
+//   nameEn (string 1..60, required), type ('expense'|'income', required),
+//   icon (enum string, required), color (string 1..20, required), softBg (string 1..20, required),
+//   keywords (list <= 25, required), hidden (bool, required), updatedAt (string <= 40, required).
 //
 // Access Matrix:
 // - users/{userId} -> get/delete: owner (request.auth.uid == userId); list: denied;
 //   create: owner with uid == userId & isValidUser; update: owner with immutable uid/createdAt & isValidUser.
-// - wallets, transactions, budgets, goals, recurringBills ->
+// - wallets, transactions, budgets, goals, recurringBills, categories ->
 //   get/list/delete: owner only (resource.data.ownerId == request.auth.uid);
 //   create: owner only (request.resource.data.ownerId == request.auth.uid && request.resource.data.id == docId & isValidX);
 //   update: owner only (resource.data.ownerId == request.auth.uid && immutable id/ownerId & isValidX).
@@ -63,7 +69,9 @@ service cloud.firestore {
     function isNewDocOwner(docId) {
       return isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.id == docId;
+        && request.resource.data.id == docId
+        && docId.size() > request.auth.uid.size() + 1
+        && docId[0:request.auth.uid.size() + 1] == request.auth.uid + '_';
     }
 
     function hasRequiredFields(data, fields) {
@@ -194,7 +202,7 @@ service cloud.firestore {
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.type is string && data.type in ['expense', 'income', 'transfer']
         && data.amount is number && data.amount > 0 && data.amount <= 1000000000000
-        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 60
         && data.walletId is string && data.walletId.size() >= 1 && data.walletId.size() <= 80
         && (!('toWalletId' in data) || (data.toWalletId is string && data.toWalletId.size() <= 80))
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -218,9 +226,9 @@ service cloud.firestore {
           'limitAmount',
           'updatedAt'
         ])
-        && data.id is string && data.id.size() >= 1 && data.id.size() <= 180
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 190
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 60
         && data.limitAmount is number && data.limitAmount >= 0 && data.limitAmount <= 1000000000000
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
     }
@@ -282,10 +290,58 @@ service cloud.firestore {
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
         && data.amount is number && data.amount > 0 && data.amount <= 1000000000000
-        && data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31
-        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40
+        && data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 60
         && data.walletId is string && data.walletId.size() >= 1 && data.walletId.size() <= 80
         && (!('lastPaidMonth' in data) || (data.lastPaidMonth is string && data.lastPaidMonth.size() <= 10 && data.lastPaidMonth.matches("^[0-9]{4}-[0-9]{2}$")))
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCategory(data) {
+      return hasRequiredFields(data, [
+          'id',
+          'ownerId',
+          'categoryKey',
+          'nameId',
+          'nameEn',
+          'type',
+          'icon',
+          'color',
+          'softBg',
+          'keywords',
+          'hidden',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id',
+          'ownerId',
+          'categoryKey',
+          'nameId',
+          'nameEn',
+          'type',
+          'icon',
+          'color',
+          'softBg',
+          'keywords',
+          'hidden',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 190
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.categoryKey is string && data.categoryKey.size() >= 1 && data.categoryKey.size() <= 60
+        && data.nameId is string && data.nameId.size() >= 1 && data.nameId.size() <= 60
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60
+        && data.type is string && data.type in ['expense', 'income']
+        && data.icon is string
+        && data.icon in [
+          'utensils', 'coffee', 'bike', 'car', 'home', 'shopping-bag', 'sparkles',
+          'heart', 'gamepad-2', 'book-open', 'dumbbell', 'plane', 'smartphone',
+          'tag', 'briefcase', 'gift', 'receipt'
+        ]
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 20
+        && data.softBg is string && data.softBg.size() >= 1 && data.softBg.size() <= 20
+        && data.keywords is list && data.keywords.size() <= 25
+        && data.hidden is bool
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
     }
 
@@ -321,9 +377,10 @@ service cloud.firestore {
     match /budgets/{budgetId} {
       allow get, list, delete: if isDocOwner();
       allow create: if isNewDocOwner(budgetId)
+        && budgetId == request.auth.uid + '_' + request.resource.data.categoryId
         && isValidBudget(request.resource.data);
       allow update: if isDocOwner()
-        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'categoryId'])
         && isValidBudget(request.resource.data);
     }
 
@@ -343,6 +400,16 @@ service cloud.firestore {
       allow update: if isDocOwner()
         && areImmutableFieldsUnchanged(['id', 'ownerId'])
         && isValidRecurringBill(request.resource.data);
+    }
+
+    match /categories/{categoryId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isNewDocOwner(categoryId)
+        && categoryId == request.auth.uid + '_' + request.resource.data.categoryKey
+        && isValidCategory(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'categoryKey'])
+        && isValidCategory(request.resource.data);
     }
 
     match /{document=**} {

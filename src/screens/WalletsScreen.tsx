@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -15,8 +15,11 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  Minus,
+  Pencil,
   Plus,
   PlusCircle,
+  Trash2,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
 import { getWalletPalette, WALLET_PALETTES } from '../theme/walletColors';
@@ -47,12 +50,15 @@ export const WalletsScreen = React.memo(function WalletsScreen({
   const transactions = useCashMeowStore((s) => s.transactions);
   const settings = useCashMeowStore((s) => s.settings);
   const addWallet = useCashMeowStore((s) => s.addWallet);
+  const updateWallet = useCashMeowStore((s) => s.updateWallet);
+  const deleteWallet = useCashMeowStore((s) => s.deleteWallet);
   const transferBetweenWallets = useCashMeowStore((s) => s.transferBetweenWallets);
   const toggleHideBalance = useCashMeowStore((s) => s.toggleHideBalance);
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
 
   const [addOpen, setAddOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
   const [expandedWalletId, setExpandedWalletId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -62,18 +68,33 @@ export const WalletsScreen = React.memo(function WalletsScreen({
   const [wBalance, setWBalance] = useState('');
   const [wAccent, setWAccent] = useState<Wallet['accent']>('sand');
 
+  const [eName, setEName] = useState('');
+  const [eSub, setESub] = useState('');
+  const [eType, setEType] = useState<WalletType>('ewallet');
+  const [eBalance, setEBalance] = useState('');
+  const [eAccent, setEAccent] = useState<Wallet['accent']>('sand');
+  const [adjustDelta, setAdjustDelta] = useState('');
+  const [eError, setEError] = useState('');
+
   const [fromId, setFromId] = useState(wallets[0]?.id ?? '');
   const [toId, setToId] = useState(wallets[1]?.id ?? wallets[0]?.id ?? '');
   const [tfAmount, setTfAmount] = useState('100000');
   const [tfNote, setTfNote] = useState('');
   const [tfError, setTfError] = useState('');
 
+  const lastAddTriggerRef = useRef(0);
+  const lastTransferTriggerRef = useRef(0);
+
   React.useEffect(() => {
-    if (openAddTrigger) setAddOpen(true);
+    if (openAddTrigger && openAddTrigger > lastAddTriggerRef.current) {
+      lastAddTriggerRef.current = openAddTrigger;
+      setAddOpen(true);
+    }
   }, [openAddTrigger]);
 
   React.useEffect(() => {
-    if (openTransferTrigger) {
+    if (openTransferTrigger && openTransferTrigger > lastTransferTriggerRef.current) {
+      lastTransferTriggerRef.current = openTransferTrigger;
       setFromId(wallets[0]?.id ?? '');
       setToId(wallets[1]?.id ?? wallets[0]?.id ?? '');
       setTfError('');
@@ -115,10 +136,30 @@ export const WalletsScreen = React.memo(function WalletsScreen({
     setTransferOpen(true);
   };
 
+  const openEditWallet = (w: Wallet) => {
+    setEditingWallet(w);
+    setEName(w.name);
+    setESub(w.subtitle);
+    setEType(w.type);
+    setEBalance(String(w.balance));
+    setEAccent(w.accent);
+    setAdjustDelta('');
+    setEError('');
+  };
+
+  const handleAdjustBalance = (sign: 1 | -1) => {
+    const delta = parseInt(adjustDelta.replace(/[^\d]/g, ''), 10) || 0;
+    if (delta <= 0) return;
+    const current = parseInt(eBalance.replace(/[^\d]/g, ''), 10) || 0;
+    const next = Math.max(0, current + sign * delta);
+    setEBalance(String(next));
+    setAdjustDelta('');
+  };
+
   const handleSaveWallet = () => {
     if (!wName.trim()) return;
     const numeric = parseInt(wBalance.replace(/[^\d]/g, ''), 10) || 0;
-    addWallet({
+    void addWallet({
       name: wName,
       subtitle: wSub,
       type: wType,
@@ -129,6 +170,34 @@ export const WalletsScreen = React.memo(function WalletsScreen({
     setWSub('');
     setWBalance('');
     setAddOpen(false);
+  };
+
+  const handleUpdateWallet = () => {
+    if (!editingWallet || !eName.trim()) return;
+    const numeric = Math.max(0, parseInt(eBalance.replace(/[^\d]/g, ''), 10) || 0);
+    void updateWallet(editingWallet.id, {
+      name: eName,
+      subtitle: eSub,
+      type: eType,
+      balance: numeric,
+      accent: eAccent,
+    });
+    setEditingWallet(null);
+  };
+
+  const handleDeleteWallet = async () => {
+    if (!editingWallet) return;
+    if (wallets.length <= 1) {
+      setEError(translate(lang, 'deleteWalletConfirm'));
+      return;
+    }
+    const ok = await deleteWallet(editingWallet.id);
+    if (ok) {
+      setEditingWallet(null);
+      triggerOrenNote(translate(lang, 'walletDeletedNote'), 'chill');
+    } else {
+      setEError(translate(lang, 'deleteWalletConfirm'));
+    }
   };
 
   const handleTransfer = () => {
@@ -314,11 +383,22 @@ export const WalletsScreen = React.memo(function WalletsScreen({
                       {cleanSub}
                     </Text>
                   </View>
-                  <Text
-                    style={[styles.walletRowBal, TabularNumStyle, { fontSize: scaleFont(16) }]}
-                  >
-                    {formatIDR(w.balance, hidden)}
-                  </Text>
+                  <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                    <Text
+                      style={[styles.walletRowBal, TabularNumStyle, { fontSize: scaleFont(16) }]}
+                    >
+                      {formatIDR(w.balance, hidden)}
+                    </Text>
+                    <SpringPressable
+                      scaleTo={0.92}
+                      onPress={() => openEditWallet(w)}
+                      style={styles.editWalletPill}
+                      accessibilityLabel={`Edit ${w.name}`}
+                    >
+                      <Pencil size={11} color={Colors.caramelDark} />
+                      <Text style={styles.editWalletPillText}>{translate(lang, 'edit')}</Text>
+                    </SpringPressable>
+                  </View>
                 </View>
 
                 {/* Per-Pocket Action Bar */}
@@ -514,6 +594,130 @@ export const WalletsScreen = React.memo(function WalletsScreen({
 
         <SpringPressable onPress={handleSaveWallet} style={styles.submitBtn}>
           <Text style={styles.submitBtnText}>{translate(lang, 'saveWallet')}</Text>
+        </SpringPressable>
+      </KeyboardModalSheet>
+
+      {/* Edit / Manage Wallet Sheet (Edit, +/- Balance, Delete) */}
+      <KeyboardModalSheet
+        visible={!!editingWallet}
+        title={translate(lang, 'editWallet')}
+        onClose={() => setEditingWallet(null)}
+      >
+        <Text style={styles.fieldLabel}>{translate(lang, 'walletName')}</Text>
+        <TextInput
+          value={eName}
+          onChangeText={setEName}
+          placeholder={translate(lang, 'walletNamePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+
+        <Text style={styles.fieldLabel}>{translate(lang, 'walletType')}</Text>
+        <View style={styles.pillRow}>
+          {(['bank', 'ewallet', 'cash'] as WalletType[]).map((t) => (
+            <Pressable
+              key={t}
+              onPress={() => setEType(t)}
+              style={[styles.choicePill, eType === t && styles.choicePillActive]}
+            >
+              <Text style={[styles.choicePillText, eType === t && styles.choicePillTextActive]}>
+                {translate(
+                  lang,
+                  t === 'bank' ? 'typeBank' : t === 'ewallet' ? 'typeEwallet' : 'typeCash'
+                )}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.fieldLabel}>{translate(lang, 'balanceLabel')}</Text>
+        <TextInput
+          value={eBalance}
+          onChangeText={setEBalance}
+          keyboardType="numeric"
+          placeholder="0"
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.input, TabularNumStyle]}
+        />
+
+        <Text style={styles.fieldLabel}>{translate(lang, 'adjustBalance')}</Text>
+        <View style={styles.adjustRow}>
+          <TextInput
+            value={adjustDelta}
+            onChangeText={setAdjustDelta}
+            keyboardType="numeric"
+            placeholder="50000"
+            placeholderTextColor={Colors.textMuted}
+            style={[styles.input, styles.adjustInput, TabularNumStyle]}
+          />
+          <SpringPressable
+            scaleTo={0.94}
+            onPress={() => handleAdjustBalance(1)}
+            style={styles.adjustBtnPlus}
+          >
+            <Plus size={14} color={Colors.white} strokeWidth={2.8} />
+            <Text style={styles.adjustBtnText}>{translate(lang, 'addAmount')}</Text>
+          </SpringPressable>
+          <SpringPressable
+            scaleTo={0.94}
+            onPress={() => handleAdjustBalance(-1)}
+            style={styles.adjustBtnMinus}
+          >
+            <Minus size={14} color={Colors.white} strokeWidth={2.8} />
+            <Text style={styles.adjustBtnText}>{translate(lang, 'subtractAmount')}</Text>
+          </SpringPressable>
+        </View>
+
+        <Text style={styles.fieldLabel}>
+          {lang === 'id' ? 'No. Rekening / Catatan (Opsional)' : 'Account / Label (Optional)'}
+        </Text>
+        <TextInput
+          value={eSub}
+          onChangeText={setESub}
+          placeholder={translate(lang, 'walletSubtitlePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+
+        <Text style={styles.fieldLabel}>
+          {lang === 'id' ? 'Warna Dompet' : 'Pocket Color'}
+        </Text>
+        <View style={styles.accentRow}>
+          {WALLET_PALETTES.map((p) => {
+            const active = eAccent === p.id;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => setEAccent(p.id)}
+                style={[
+                  styles.colorChip,
+                  {
+                    backgroundColor: active ? p.soft : Colors.white,
+                    borderColor: active ? p.main : Colors.cardBorder,
+                  },
+                ]}
+              >
+                <View style={[styles.accentDot, { backgroundColor: p.main }]} />
+                <Text style={[styles.colorChipText, active && { color: p.dark }]}>
+                  {lang === 'id' ? p.labelId : p.labelEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {!!eError && <Text style={styles.errorText}>{eError}</Text>}
+
+        <SpringPressable onPress={handleUpdateWallet} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'saveWallet')}</Text>
+        </SpringPressable>
+
+        <SpringPressable
+          onPress={() => void handleDeleteWallet()}
+          style={styles.deleteDangerBtn}
+        >
+          <Trash2 size={15} color={Colors.roseText} />
+          <Text style={styles.deleteDangerText}>{translate(lang, 'deleteWallet')}</Text>
         </SpringPressable>
       </KeyboardModalSheet>
 
@@ -1026,6 +1230,69 @@ const styles = StyleSheet.create({
   submitBtnText: {
     color: Colors.white,
     fontSize: 15,
+    fontWeight: '800',
+  },
+  editWalletPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.caramelSoft,
+    borderRadius: Radii.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+  },
+  editWalletPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
+  adjustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  adjustInput: {
+    flex: 1,
+    paddingVertical: 9,
+  },
+  adjustBtnPlus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: Colors.sage,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  adjustBtnMinus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: Colors.rose,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  adjustBtnText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  deleteDangerBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Colors.roseSoft,
+    borderWidth: 1.2,
+    borderColor: '#F7C2C2',
+    borderRadius: Radii.pill,
+    paddingVertical: 12,
+  },
+  deleteDangerText: {
+    color: Colors.roseText,
+    fontSize: 13.5,
     fontWeight: '800',
   },
 });

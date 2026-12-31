@@ -6,7 +6,11 @@ import { formatCompactIDR, formatIDR } from '../utils/format';
 import { computeOrenMood, getHomeOrenQuote, getOrbMenuQuote } from '../data/orenQuotes';
 import { DEFAULT_CATEGORIES, createDemoSnapshot } from '../data/seedData';
 import { WALLET_PALETTES, getWalletPalette } from '../theme/walletColors';
-import { mergeByIdTimestamp, mergeCloudSettingsWithLocalPin } from '../utils/syncMerge';
+import {
+  mergeByIdTimestamp,
+  mergeCloudSettingsWithLocalPin,
+  mergeDynamicCategories,
+} from '../utils/syncMerge';
 
 const demo = createDemoSnapshot('Raka', 'raka@cashmeow.app');
 
@@ -123,4 +127,52 @@ test('Cloud settings sync preserves device-local PIN and biometric lock', () => 
   assert.equal(synced.pinEnabled, true);
   assert.equal(synced.pinCode, '4829');
   assert.equal(synced.biometricEnabled, true);
+});
+
+test('mergeDynamicCategories supports custom additions, default overrides, and hiding defaults', () => {
+  const merged = mergeDynamicCategories(DEFAULT_CATEGORIES, [
+    {
+      id: 'uid_food',
+      categoryKey: 'food',
+      nameId: 'Kuliner',
+      nameEn: 'Dining',
+      type: 'expense',
+      icon: 'utensils',
+      color: '#E07A5F',
+      softBg: '#FDEEE9',
+      keywords: ['kuliner', 'makan'],
+      hidden: false,
+    },
+    {
+      id: 'uid_coffee',
+      categoryKey: 'coffee',
+      nameId: 'Kopi',
+      nameEn: 'Coffee',
+      type: 'expense',
+      icon: 'coffee',
+      color: '#D48C46',
+      softBg: '#FBF1E4',
+      keywords: ['kopi'],
+      hidden: true,
+    },
+    {
+      id: 'uid_cat-health',
+      categoryKey: 'cat-health',
+      nameId: 'Kesehatan',
+      nameEn: 'Health',
+      type: 'expense',
+      icon: 'heart',
+      color: '#D95B5B',
+      softBg: '#FDECEC',
+      keywords: ['obat', 'dokter'],
+      hidden: false,
+    },
+  ]);
+
+  assert.equal(merged.find((c) => c.id === 'food')?.nameId, 'Kuliner');
+  assert.equal(merged.find((c) => c.id === 'coffee'), undefined);
+  const custom = merged.find((c) => c.id === 'cat-health');
+  assert.ok(custom);
+  assert.equal(custom?.isCustom, true);
+  assert.equal(custom?.icon, 'heart');
 });

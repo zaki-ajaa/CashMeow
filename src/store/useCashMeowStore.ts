@@ -3,8 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppSettings,
   Budget,
-  CashMeowSnapshot,
   CatMood,
+  Category,
+  CategoryIconName,
   Goal,
   Language,
   OrenFloatingNote,
@@ -34,16 +35,19 @@ import {
 import {
   bootstrapUserSnapshot,
   checkUserAccountExists,
+  deleteCloudDocument,
   deleteCloudTransactionWithWallets,
   mergeCloudSettingsWithLocalPin,
   saveCloudBill,
   saveCloudBudget,
+  saveCloudCategory,
   saveCloudGoal,
   saveCloudTransactionWithWallets,
   saveCloudUserSettings,
   saveCloudWallet,
   subscribeUserCollections,
 } from '../services/firestoreRepository';
+import { mergeDynamicCategories } from '../utils/syncMerge';
 import { fetchCloudSummary } from '../services/apiClient';
 
 const LOCAL_PIN_PREFS_KEY = '@cashmeow/device_pin_prefs_v1';
@@ -53,6 +57,7 @@ interface DeviceLocalPrefs {
   pinEnabled: boolean;
   pinCode: string;
   biometricEnabled: boolean;
+  hideBalance: boolean;
 }
 
 async function loadDeviceLocalPrefs(): Promise<Partial<DeviceLocalPrefs>> {
@@ -72,6 +77,7 @@ async function saveDeviceLocalPrefs(settings: AppSettings): Promise<void> {
       pinEnabled: settings.pinEnabled,
       pinCode: settings.pinCode,
       biometricEnabled: settings.biometricEnabled,
+      hideBalance: settings.hideBalance,
     };
     await AsyncStorage.setItem(LOCAL_PIN_PREFS_KEY, JSON.stringify(payload));
   } catch {
@@ -81,6 +87,23 @@ async function saveDeviceLocalPrefs(settings: AppSettings): Promise<void> {
 
 let authUnsubscribe: (() => void) | null = null;
 let firestoreUnsubscribe: (() => void) | null = null;
+let settingsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressNextUserSettingsEcho = false;
+
+function scheduleCloudSettingsSave(uid: string, user: UserProfile, settings: AppSettings) {
+  if (settingsSaveTimer) {
+    clearTimeout(settingsSaveTimer);
+  }
+  suppressNextUserSettingsEcho = true;
+  settingsSaveTimer = setTimeout(() => {
+    settingsSaveTimer = null;
+    void saveCloudUserSettings(uid, user, settings).finally(() => {
+      setTimeout(() => {
+        suppressNextUserSettingsEcho = false;
+      }, 350);
+    });
+  }, 420);
+}
 
 interface CashMeowState {
   hydrated: boolean;
@@ -100,7 +123,7 @@ interface CashMeowState {
   goals: Goal[];
   recurringBills: RecurringBill[];
   settings: AppSettings;
-  categories: typeof DEFAULT_CATEGORIES;
+  categories: Category[];
   floatingNote: OrenFloatingNote | null;
 
   hydrate: () => Promise<void>;
@@ -108,6 +131,7 @@ interface CashMeowState {
   closeAuthModal: () => void;
   signInWithGoogleAccount: () => Promise<boolean>;
   signOutAccount: () => Promise<void>;
+  updateUserName: (name: string) => Promise<void>;
   loadSampleDataToCloud: () => Promise<void>;
   syncWithBackendSummary: () => Promise<void>;
 
@@ -118,6 +142,17 @@ interface CashMeowState {
     balance: number;
     accent: Wallet['accent'];
   }) => Promise<boolean>;
+  updateWallet: (
+    id: string,
+    input: {
+      name: string;
+      subtitle: string;
+      type: WalletType;
+      balance: number;
+      accent: Wallet['accent'];
+    }
+  ) => Promise<boolean>;
+  deleteWallet: (id: string) => Promise<boolean>;
 
   addTransaction: (input: {
     type: TransactionType;
@@ -139,7 +174,19 @@ interface CashMeowState {
   ) => { ok: boolean; error?: 'same' | 'insufficient' };
 
   updateBudgetLimit: (categoryId: string, limitAmount: number) => void;
+  deleteBudgetLimit: (categoryId: string) => void;
   setMonthlyBudgetTotal: (amount: number) => void;
+
+  saveCategory: (input: {
+    id?: string;
+    name: string;
+    type: 'expense' | 'income';
+    icon: CategoryIconName;
+    color: string;
+    softBg: string;
+    keywords?: string[];
+  }) => Promise<boolean>;
+  deleteCategory: (id: string) => Promise<boolean>;
 
   addGoal: (input: {
     title: string;
@@ -147,6 +194,17 @@ interface CashMeowState {
     emoji: string;
     accent: Goal['accent'];
   }) => void;
+  updateGoal: (
+    id: string,
+    input: {
+      title: string;
+      targetAmount: number;
+      currentAmount: number;
+      emoji: string;
+      accent: Goal['accent'];
+    }
+  ) => void;
+  deleteGoal: (id: string) => void;
   depositToGoal: (goalId: string, walletId: string, amount: number) => boolean;
 
   addBill: (input: {
@@ -156,7 +214,19 @@ interface CashMeowState {
     categoryId: string;
     walletId: string;
   }) => void;
+  updateBill: (
+    id: string,
+    input: {
+      title: string;
+      amount: number;
+      dueDay: number;
+      categoryId: string;
+      walletId: string;
+    }
+  ) => void;
+  deleteBill: (id: string) => void;
   markBillPaid: (billId: string) => void;
+  unmarkBillPaid: (billId: string) => void;
 
   setLanguage: (lang: Language) => void;
   toggleBolaOren: () => void;
@@ -164,6 +234,7 @@ interface CashMeowState {
   toggleLitePerformanceMode: () => void;
   enablePin: (pinCode: string) => void;
   disablePin: () => void;
+  setBiometricEnabled: (enabled: boolean) => void;
   lockApp: () => void;
   unlockApp: (pinAttempt: string) => boolean;
   unlockByBiometric: () => void;
@@ -172,9 +243,7 @@ interface CashMeowState {
   dismissOrenNote: () => void;
 }
 
-async function ensureSignedInUid(
-  get: () => CashMeowState
-): Promise<string | null> {
+async function ensureSignedInUid(get: () => CashMeowState): Promise<string | null> {
   if (auth.currentUser) {
     return auth.currentUser.uid;
   }
@@ -193,6 +262,7 @@ function makeSignedOutState(localPrefs: Partial<DeviceLocalPrefs>): Partial<Cash
     pinEnabled: Boolean(localPrefs.pinEnabled),
     pinCode: localPrefs.pinCode ?? '',
     biometricEnabled: Boolean(localPrefs.biometricEnabled),
+    hideBalance: Boolean(localPrefs.hideBalance),
   };
 
   return {
@@ -208,6 +278,7 @@ function makeSignedOutState(localPrefs: Partial<DeviceLocalPrefs>): Partial<Cash
     budgets: [],
     goals: [],
     recurringBills: [],
+    categories: DEFAULT_CATEGORIES,
     floatingNote: null,
     settings: mergedSettings,
   };
@@ -245,6 +316,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
         pinEnabled: Boolean(localPrefs.pinEnabled),
         pinCode: localPrefs.pinCode ?? '',
         biometricEnabled: Boolean(localPrefs.biometricEnabled),
+        hideBalance: Boolean(localPrefs.hideBalance),
       },
     });
 
@@ -268,10 +340,13 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
         return;
       }
 
+      const latestPrefs = await loadDeviceLocalPrefs();
+      const shouldLock =
+        (Boolean(latestPrefs.pinEnabled) && (latestPrefs.pinCode?.length ?? 0) === 4) ||
+        Boolean(latestPrefs.biometricEnabled);
+
       const displayName =
-        fbUser.displayName?.trim() ||
-        fbUser.email?.split('@')[0] ||
-        'CashMeow User';
+        fbUser.displayName?.trim() || fbUser.email?.split('@')[0] || 'CashMeow User';
       const userProfile: UserProfile = {
         id: fbUser.uid,
         name: displayName,
@@ -289,6 +364,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
         authError: null,
         standaloneBrowserUrl: null,
         syncStatus: 'syncing',
+        locked: shouldLock,
         user: userProfile,
       });
 
@@ -300,34 +376,69 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
           await bootstrapUserSnapshot(fbUser.uid, userProfile, starter);
         }
 
+        let initialApplied = false;
         firestoreUnsubscribe = subscribeUserCollections(
           fbUser.uid,
-          (bundle) => {
+          (bundle, changedKey) => {
             const currentSettings = get().settings;
-            const mergedSettings = mergeCloudSettingsWithLocalPin(
-              bundle.userDoc,
-              currentSettings
-            );
+            const mergedSettings =
+              changedKey === 'users' && suppressNextUserSettingsEcho
+                ? currentSettings
+                : mergeCloudSettingsWithLocalPin(bundle.userDoc, currentSettings);
 
-            set({
+            const nextUser: UserProfile = {
+              ...userProfile,
+              name: bundle.userDoc?.name || get().user?.name || userProfile.name,
+              email: bundle.userDoc?.email || userProfile.email,
+              photoUrl: bundle.userDoc?.photoUrl || userProfile.photoUrl,
+              createdAt: bundle.userDoc?.createdAt || userProfile.createdAt,
+            };
+
+            if (!initialApplied) {
+              initialApplied = true;
+              set({
+                hydrated: true,
+                isAuthenticated: true,
+                syncStatus: 'synced',
+                lastSyncedAt: new Date().toISOString(),
+                user: nextUser,
+                wallets: bundle.wallets,
+                transactions: bundle.transactions,
+                budgets: bundle.budgets,
+                goals: bundle.goals,
+                recurringBills: bundle.recurringBills,
+                categories: mergeDynamicCategories(DEFAULT_CATEGORIES, bundle.categories),
+                settings: mergedSettings,
+              });
+              return;
+            }
+
+            // Update ONLY the slice that changed to prevent cascade re-renders / UI freeze
+            const patch: Partial<CashMeowState> = {
               hydrated: true,
               isAuthenticated: true,
               syncStatus: 'synced',
               lastSyncedAt: new Date().toISOString(),
-              user: {
-                ...userProfile,
-                name: bundle.userDoc?.name || userProfile.name,
-                email: bundle.userDoc?.email || userProfile.email,
-                photoUrl: bundle.userDoc?.photoUrl || userProfile.photoUrl,
-                createdAt: bundle.userDoc?.createdAt || userProfile.createdAt,
-              },
-              wallets: bundle.wallets,
-              transactions: bundle.transactions,
-              budgets: bundle.budgets,
-              goals: bundle.goals,
-              recurringBills: bundle.recurringBills,
-              settings: mergedSettings,
-            });
+            };
+            if (changedKey === 'users') {
+              patch.user = nextUser;
+              if (!suppressNextUserSettingsEcho) {
+                patch.settings = mergedSettings;
+              }
+            } else if (changedKey === 'wallets') {
+              patch.wallets = bundle.wallets;
+            } else if (changedKey === 'transactions') {
+              patch.transactions = bundle.transactions;
+            } else if (changedKey === 'budgets') {
+              patch.budgets = bundle.budgets;
+            } else if (changedKey === 'goals') {
+              patch.goals = bundle.goals;
+            } else if (changedKey === 'recurringBills') {
+              patch.recurringBills = bundle.recurringBills;
+            } else if (changedKey === 'categories') {
+              patch.categories = mergeDynamicCategories(DEFAULT_CATEGORIES, bundle.categories);
+            }
+            set(patch);
           },
           (err) => {
             console.error('Realtime sync error:', err.message);
@@ -336,7 +447,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
         );
       } catch (err) {
         console.error('Account initialization error:', err);
-        set({ syncStatus: 'error' });
+        set({ hydrated: true, syncStatus: 'error' });
       }
     });
   },
@@ -370,9 +481,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     set({
       authBusy: false,
       authModalOpen: true,
-      authError:
-        res.errorMessage ||
-        translate(get().settings.language, 'signInPromptNote'),
+      authError: res.errorMessage || translate(get().settings.language, 'signInPromptNote'),
     });
     return false;
   },
@@ -393,6 +502,26 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     });
   },
 
+  updateUserName: async (rawName) => {
+    const clean = rawName.trim().slice(0, 80);
+    if (!clean) return;
+    const uid = await ensureSignedInUid(get);
+    const currentUser = get().user;
+    if (!uid || !currentUser) return;
+    const updatedUser: UserProfile = {
+      ...currentUser,
+      name: clean,
+      updatedAt: new Date().toISOString(),
+    };
+    set({ user: updatedUser, syncStatus: 'syncing' });
+    try {
+      await saveCloudUserSettings(uid, updatedUser, get().settings);
+      set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+    } catch {
+      set({ syncStatus: 'error' });
+    }
+  },
+
   loadSampleDataToCloud: async () => {
     const uid = await ensureSignedInUid(get);
     if (!uid) return;
@@ -406,14 +535,6 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
       set({
         syncStatus: 'synced',
         lastSyncedAt: new Date().toISOString(),
-        floatingNote: {
-          id: `note-${Date.now()}`,
-          text:
-            get().settings.language === 'id'
-              ? 'Data contoh sudah masuk ke akun Google kamu, siap dicoba!'
-              : 'Sample financial data has been synced to your Google account!',
-          mood: 'sultan',
-        },
       });
     } catch {
       set({ syncStatus: 'error' });
@@ -427,7 +548,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     if (summary) {
       set({ syncStatus: 'synced', lastSyncedAt: summary.syncedAt });
     } else {
-      set({ syncStatus: auth.currentUser ? 'synced' : 'preview' });
+      set({ syncStatus: auth.currentUser ? 'synced' : 'offline' });
     }
   },
 
@@ -460,6 +581,59 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     }
   },
 
+  updateWallet: async (id, input) => {
+    const uid = await ensureSignedInUid(get);
+    if (!uid) return false;
+    const existing = get().wallets.find((w) => w.id === id);
+    if (!existing) return false;
+
+    const updated: Wallet = {
+      ...existing,
+      ownerId: uid,
+      name: input.name.trim() || existing.name,
+      subtitle:
+        input.subtitle.trim() ||
+        (input.type === 'cash' ? 'Tunai' : input.type === 'ewallet' ? 'E-Wallet' : 'Bank'),
+      type: input.type,
+      balance: Math.max(0, Math.round(input.balance)),
+      accent: input.accent,
+      updatedAt: new Date().toISOString(),
+    };
+
+    set((s) => ({
+      wallets: s.wallets.map((w) => (w.id === id ? updated : w)),
+      syncStatus: 'syncing',
+    }));
+    try {
+      await saveCloudWallet(uid, updated);
+      set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      return true;
+    } catch {
+      set({ syncStatus: 'error' });
+      return false;
+    }
+  },
+
+  deleteWallet: async (id) => {
+    const uid = await ensureSignedInUid(get);
+    if (!uid) return false;
+    const currentWallets = get().wallets;
+    if (currentWallets.length <= 1) return false;
+
+    set((s) => ({
+      wallets: s.wallets.filter((w) => w.id !== id),
+      syncStatus: 'syncing',
+    }));
+    try {
+      await deleteCloudDocument('wallets', id);
+      set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      return true;
+    } catch {
+      set({ syncStatus: 'error' });
+      return false;
+    }
+  },
+
   addTransaction: async (input) => {
     const amount = Math.max(0, Math.round(input.amount));
     if (amount <= 0) return false;
@@ -467,7 +641,6 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     const uid = await ensureSignedInUid(get);
     if (!uid) return false;
 
-    // Ensure walletId exists in the signed-in user's live wallets
     const currentWallets = get().wallets;
     const targetWallet =
       currentWallets.find((w) => w.id === input.walletId) || currentWallets[0];
@@ -580,7 +753,11 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
           return updated;
         }
         if (w.id === existing.toWalletId) {
-          const updated = { ...w, balance: Math.max(0, w.balance - existing.amount), updatedAt: now };
+          const updated = {
+            ...w,
+            balance: Math.max(0, w.balance - existing.amount),
+            updatedAt: now,
+          };
           affectedWallets.push(updated);
           return updated;
         }
@@ -649,6 +826,25 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     })();
   },
 
+  deleteBudgetLimit: (categoryId) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      const existing = get().budgets.find((b) => b.categoryId === categoryId);
+      const docId = existing?.id || `${uid}_${categoryId}`;
+      set((s) => ({
+        budgets: s.budgets.filter((b) => b.categoryId !== categoryId),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await deleteCloudDocument('budgets', docId);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
   setMonthlyBudgetTotal: (amount) => {
     void (async () => {
       const uid = await ensureSignedInUid(get);
@@ -670,6 +866,82 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     })();
   },
 
+  saveCategory: async (input) => {
+    const cleanName = input.name.trim().slice(0, 60);
+    if (!cleanName) return false;
+    const uid = await ensureSignedInUid(get);
+    if (!uid) return false;
+
+    const categoryKey = input.id?.trim() || `cat-${Date.now()}`;
+    const existing = get().categories.find((c) => c.id === categoryKey);
+    const cleanedKeywords = (input.keywords ?? existing?.keywords ?? [cleanName.toLowerCase()])
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+
+    const cat: Category = {
+      id: categoryKey,
+      ownerId: uid,
+      nameId: cleanName,
+      nameEn: cleanName,
+      type: input.type,
+      icon: input.icon,
+      color: input.color,
+      softBg: input.softBg,
+      keywords: cleanedKeywords.length > 0 ? cleanedKeywords : [cleanName.toLowerCase()],
+      isCustom: !DEFAULT_CATEGORIES.some((d) => d.id === categoryKey),
+      hidden: false,
+      updatedAt: new Date().toISOString(),
+    };
+
+    set((s) => {
+      const exists = s.categories.some((c) => c.id === categoryKey);
+      const nextCategories = exists
+        ? s.categories.map((c) => (c.id === categoryKey ? cat : c))
+        : [...s.categories, cat];
+      return { categories: nextCategories, syncStatus: 'syncing' };
+    });
+
+    try {
+      await saveCloudCategory(uid, categoryKey, cat);
+      set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      return true;
+    } catch {
+      set({ syncStatus: 'error' });
+      return false;
+    }
+  },
+
+  deleteCategory: async (id) => {
+    const uid = await ensureSignedInUid(get);
+    if (!uid) return false;
+    const existing = get().categories.find((c) => c.id === id);
+    if (!existing) return false;
+
+    // Keep at least 1 category per type
+    const sameTypeCount = get().categories.filter((c) => c.type === existing.type).length;
+    if (sameTypeCount <= 1) return false;
+
+    const isDefault = DEFAULT_CATEGORIES.some((d) => d.id === id);
+
+    set((s) => ({
+      categories: s.categories.filter((c) => c.id !== id),
+      syncStatus: 'syncing',
+    }));
+
+    try {
+      if (isDefault) {
+        await saveCloudCategory(uid, id, { ...existing, hidden: true });
+      } else {
+        await deleteCloudDocument('categories', `${uid}_${id}`);
+      }
+      set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      return true;
+    } catch {
+      set({ syncStatus: 'error' });
+      return false;
+    }
+  },
+
   addGoal: (input) => {
     void (async () => {
       const uid = await ensureSignedInUid(get);
@@ -687,6 +959,52 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
       set((s) => ({ goals: [...s.goals, newGoal], syncStatus: 'syncing' }));
       try {
         await saveCloudGoal(uid, newGoal);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
+  updateGoal: (id, input) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      const existing = get().goals.find((g) => g.id === id);
+      if (!existing) return;
+      const updated: Goal = {
+        ...existing,
+        ownerId: uid,
+        title: input.title.trim() || existing.title,
+        targetAmount: Math.max(10_000, Math.round(input.targetAmount)),
+        currentAmount: Math.max(0, Math.round(input.currentAmount)),
+        emoji: input.emoji || existing.emoji || '🎯',
+        accent: input.accent,
+        updatedAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        goals: s.goals.map((g) => (g.id === id ? updated : g)),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await saveCloudGoal(uid, updated);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
+  deleteGoal: (id) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      set((s) => ({
+        goals: s.goals.filter((g) => g.id !== id),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await deleteCloudDocument('goals', id);
         set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
       } catch {
         set({ syncStatus: 'error' });
@@ -769,6 +1087,52 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     })();
   },
 
+  updateBill: (id, input) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      const existing = get().recurringBills.find((b) => b.id === id);
+      if (!existing) return;
+      const updated: RecurringBill = {
+        ...existing,
+        ownerId: uid,
+        title: input.title.trim() || existing.title,
+        amount: Math.max(1_000, Math.round(input.amount)),
+        dueDay: Math.max(1, Math.min(31, Math.round(input.dueDay))),
+        categoryId: input.categoryId || existing.categoryId,
+        walletId: input.walletId || existing.walletId,
+        updatedAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        recurringBills: s.recurringBills.map((b) => (b.id === id ? updated : b)),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await saveCloudBill(uid, updated);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
+  deleteBill: (id) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      set((s) => ({
+        recurringBills: s.recurringBills.filter((b) => b.id !== id),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await deleteCloudDocument('recurringBills', id);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
   markBillPaid: (billId) => {
     void (async () => {
       const uid = await ensureSignedInUid(get);
@@ -827,6 +1191,30 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     })();
   },
 
+  unmarkBillPaid: (billId) => {
+    void (async () => {
+      const uid = await ensureSignedInUid(get);
+      if (!uid) return;
+      const bill = get().recurringBills.find((b) => b.id === billId);
+      if (!bill) return;
+      const updatedBill: RecurringBill = {
+        ...bill,
+        lastPaidMonth: undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        recurringBills: s.recurringBills.map((b) => (b.id === billId ? updatedBill : b)),
+        syncStatus: 'syncing',
+      }));
+      try {
+        await saveCloudBill(uid, updatedBill);
+        set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+      } catch {
+        set({ syncStatus: 'error' });
+      }
+    })();
+  },
+
   setLanguage: (language) => {
     const nextSettings = { ...get().settings, language };
     set({ settings: nextSettings });
@@ -834,7 +1222,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     const uid = auth.currentUser?.uid;
     const user = get().user;
     if (uid && user) {
-      void saveCloudUserSettings(uid, user, nextSettings);
+      scheduleCloudSettingsSave(uid, user, nextSettings);
     }
   },
 
@@ -847,7 +1235,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     const uid = auth.currentUser?.uid;
     const user = get().user;
     if (uid && user) {
-      void saveCloudUserSettings(uid, user, nextSettings);
+      scheduleCloudSettingsSave(uid, user, nextSettings);
     }
   },
 
@@ -857,10 +1245,11 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
       hideBalance: !get().settings.hideBalance,
     };
     set({ settings: nextSettings });
+    void saveDeviceLocalPrefs(nextSettings);
     const uid = auth.currentUser?.uid;
     const user = get().user;
     if (uid && user) {
-      void saveCloudUserSettings(uid, user, nextSettings);
+      scheduleCloudSettingsSave(uid, user, nextSettings);
     }
   },
 
@@ -873,7 +1262,7 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     const uid = auth.currentUser?.uid;
     const user = get().user;
     if (uid && user) {
-      void saveCloudUserSettings(uid, user, nextSettings);
+      scheduleCloudSettingsSave(uid, user, nextSettings);
     }
   },
 
@@ -890,8 +1279,15 @@ export const useCashMeowStore = create<CashMeowState>((set, get) => ({
     void saveDeviceLocalPrefs(nextSettings);
   },
 
+  setBiometricEnabled: (enabled) => {
+    const nextSettings = { ...get().settings, biometricEnabled: enabled };
+    set({ settings: nextSettings });
+    void saveDeviceLocalPrefs(nextSettings);
+  },
+
   lockApp: () => {
-    if (get().settings.pinEnabled && get().settings.pinCode.length === 4) {
+    const { pinEnabled, pinCode, biometricEnabled } = get().settings;
+    if ((pinEnabled && pinCode.length === 4) || biometricEnabled) {
       set({ locked: true });
     }
   },

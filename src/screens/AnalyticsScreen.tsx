@@ -5,10 +5,22 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import { Download, FileSpreadsheet, FileText, Trash2, TrendingDown, X } from 'lucide-react-native';
+import {
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  TrendingDown,
+  X,
+} from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
+import { WALLET_PALETTES } from '../theme/walletColors';
 import { useResponsive } from '../theme/useResponsive';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate, translations } from '../i18n/translations';
@@ -20,10 +32,12 @@ import {
   getMondayBasedDayIndex,
   getMonthKey,
 } from '../utils/format';
+import { Category, CategoryIconName } from '../types/models';
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KucingOren } from '../components/KucingOren';
-import { CategoryIcon } from '../components/CategoryIcon';
+import { CATEGORY_ICON_OPTIONS, CategoryIcon } from '../components/CategoryIcon';
 import { AllTransactionsModal } from '../components/AllTransactionsModal';
+import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 import { getAnalyticsPeakQuote } from '../data/orenQuotes';
 import { exportReportCsv, exportReportPdf } from '../utils/exportReport';
 
@@ -37,6 +51,10 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
   const budgets = useCashMeowStore((s) => s.budgets);
   const settings = useCashMeowStore((s) => s.settings);
   const deleteTransaction = useCashMeowStore((s) => s.deleteTransaction);
+  const updateBudgetLimit = useCashMeowStore((s) => s.updateBudgetLimit);
+  const deleteBudgetLimit = useCashMeowStore((s) => s.deleteBudgetLimit);
+  const saveCategory = useCashMeowStore((s) => s.saveCategory);
+  const deleteCategory = useCashMeowStore((s) => s.deleteCategory);
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
 
   const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null);
@@ -45,9 +63,109 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
   const [exportStatus, setExportStatus] = useState('');
   const [allTxOpen, setAllTxOpen] = useState(false);
 
+  // Budget Manager state
+  const [budgetModalOpen, setBudgetModalOpen] = useState(false);
+  const [budgetCatId, setBudgetCatId] = useState('');
+  const [budgetLimitInput, setBudgetLimitInput] = useState('');
+
+  // Category Manager state
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catTypeTab, setCatTypeTab] = useState<'expense' | 'income'>('expense');
+  const [editingCatId, setEditingCatId] = useState<string | undefined>(undefined);
+  const [catNameInput, setCatNameInput] = useState('');
+  const [catIconInput, setCatIconInput] = useState<CategoryIconName>('utensils');
+  const [catColorInput, setCatColorInput] = useState(WALLET_PALETTES[0].main);
+  const [catSoftBgInput, setCatSoftBgInput] = useState(WALLET_PALETTES[0].soft);
+  const [catKeywordsInput, setCatKeywordsInput] = useState('');
+
   const lang = settings.language;
   const hidden = settings.hideBalance;
   const currentMonth = getMonthKey();
+
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'expense'),
+    [categories]
+  );
+
+  const openBudgetManager = (presetCategoryId?: string) => {
+    const targetId = presetCategoryId || expenseCategories[0]?.id || 'food';
+    const existing = budgets.find((b) => b.categoryId === targetId);
+    setBudgetCatId(targetId);
+    setBudgetLimitInput(existing ? String(existing.limitAmount) : '500000');
+    setBudgetModalOpen(true);
+  };
+
+  const handleSelectBudgetCategory = (catId: string) => {
+    setBudgetCatId(catId);
+    const existing = budgets.find((b) => b.categoryId === catId);
+    setBudgetLimitInput(existing ? String(existing.limitAmount) : '');
+  };
+
+  const handleSaveBudget = () => {
+    if (!budgetCatId) return;
+    const numeric = parseInt(budgetLimitInput.replace(/[^\d]/g, ''), 10) || 0;
+    if (numeric <= 0) return;
+    updateBudgetLimit(budgetCatId, numeric);
+    setBudgetModalOpen(false);
+  };
+
+  const handleRemoveBudget = () => {
+    if (!budgetCatId) return;
+    deleteBudgetLimit(budgetCatId);
+    setBudgetModalOpen(false);
+  };
+
+  const resetCategoryForm = (type: 'expense' | 'income' = catTypeTab) => {
+    setEditingCatId(undefined);
+    setCatTypeTab(type);
+    setCatNameInput('');
+    setCatIconInput(type === 'income' ? 'briefcase' : 'tag');
+    setCatColorInput(WALLET_PALETTES[0].main);
+    setCatSoftBgInput(WALLET_PALETTES[0].soft);
+    setCatKeywordsInput('');
+  };
+
+  const openCategoryManager = () => {
+    resetCategoryForm('expense');
+    setCatModalOpen(true);
+  };
+
+  const startEditCategory = (cat: Category) => {
+    setEditingCatId(cat.id);
+    setCatTypeTab(cat.type);
+    setCatNameInput(lang === 'id' ? cat.nameId : cat.nameEn);
+    setCatIconInput(cat.icon);
+    setCatColorInput(cat.color);
+    setCatSoftBgInput(cat.softBg);
+    setCatKeywordsInput((cat.keywords ?? []).join(', '));
+  };
+
+  const handleSaveCategory = async () => {
+    const clean = catNameInput.trim();
+    if (!clean) return;
+    const keywords = catKeywordsInput
+      .split(',')
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+    await saveCategory({
+      id: editingCatId,
+      name: clean,
+      type: catTypeTab,
+      icon: catIconInput,
+      color: catColorInput,
+      softBg: catSoftBgInput,
+      keywords,
+    });
+    resetCategoryForm(catTypeTab);
+  };
+
+  const handleDeleteCategory = async (catId: string) => {
+    const ok = await deleteCategory(catId);
+    if (ok) {
+      if (selectedCategoryId === catId) setSelectedCategoryId(null);
+      if (editingCatId === catId) resetCategoryForm(catTypeTab);
+    }
+  };
 
   const {
     monthSpending,
@@ -272,11 +390,19 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
         <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
           {translate(lang, 'categories')}
         </Text>
-        {selectedCategoryId && (
-          <Pressable onPress={() => setSelectedCategoryId(null)}>
-            <Text style={styles.seeAll}>{translate(lang, 'seeAll')}</Text>
+        <View style={styles.sectionHeaderRight}>
+          {selectedCategoryId && (
+            <Pressable onPress={() => setSelectedCategoryId(null)}>
+              <Text style={styles.seeAll}>{translate(lang, 'seeAll')}</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={openCategoryManager}>
+            <LiquidGlass radius={Radii.pill} variant="orb" contentStyle={styles.miniManagePill}>
+              <SlidersHorizontal size={12} color={Colors.caramelDark} />
+              <Text style={styles.miniManageText}>{translate(lang, 'manageCategories')}</Text>
+            </LiquidGlass>
           </Pressable>
-        )}
+        </View>
       </View>
 
       <ScrollView
@@ -284,7 +410,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.catGridRow}
       >
-        {categoryTotals.slice(0, 5).map(({ category, amount }, index) => {
+        {categoryTotals.map(({ category, amount }, index) => {
           const isSelected =
             selectedCategoryId === category.id || (!selectedCategoryId && index === 0);
           return (
@@ -332,63 +458,83 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
       </ScrollView>
 
       {/* Monthly Budgets Per Category */}
-      <Text style={[styles.sectionTitle, { fontSize: scaleFont(16), marginTop: 18, marginBottom: 10 }]}>
-        {translate(lang, 'budgetThisMonth')}
-      </Text>
+      <View style={[styles.sectionHeader, { marginTop: 18 }]}>
+        <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
+          {translate(lang, 'budgetThisMonth')}
+        </Text>
+        <Pressable onPress={() => openBudgetManager()}>
+          <LiquidGlass radius={Radii.pill} variant="orb" contentStyle={styles.miniManagePill}>
+            <Plus size={13} color={Colors.caramelDark} />
+            <Text style={styles.miniManageText}>{translate(lang, 'manageBudgets')}</Text>
+          </LiquidGlass>
+        </Pressable>
+      </View>
       <View style={styles.budgetList}>
-        {budgets.map((b) => {
-          const cat = categories.find((c) => c.id === b.categoryId);
-          if (!cat) return null;
-          const spent = categoryTotals.find((ct) => ct.category.id === b.categoryId)?.amount ?? 0;
-          const pct = Math.round((spent / Math.max(1, b.limitAmount)) * 100);
-          const barColor =
-            pct >= 90 ? Colors.rose : pct >= 70 ? Colors.amber : Colors.sage;
-          const diff = b.limitAmount - spent;
-
-          return (
-            <LiquidGlass
-              key={b.categoryId}
-              radius={18}
-              variant="card"
-              contentStyle={styles.budgetCard}
-            >
-              <View style={styles.budgetRowTop}>
-                <View style={styles.budgetCatLeft}>
-                  <View style={[styles.budgetIcon, { backgroundColor: cat.softBg }]}>
-                    <CategoryIcon icon={cat.icon} color={cat.color} size={15} />
-                  </View>
-                  <Text style={styles.budgetCatName} numberOfLines={1}>
-                    {lang === 'id' ? cat.nameId : cat.nameEn}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.budgetRem,
-                    TabularNumStyle,
-                    diff < 0 && { color: Colors.roseText },
-                  ]}
-                >
-                  {diff >= 0
-                    ? translate(lang, 'remaining', { amount: formatCompactIDR(diff, lang, hidden) })
-                    : translate(lang, 'overBy', {
-                        amount: formatCompactIDR(Math.abs(diff), lang, hidden),
-                      })}
-                </Text>
-              </View>
-              <View style={styles.budgetTrack}>
-                <View
-                  style={[
-                    styles.budgetFill,
-                    { width: `${Math.min(100, pct)}%`, backgroundColor: barColor },
-                  ]}
-                />
-              </View>
-              <Text style={[styles.budgetMeta, TabularNumStyle]}>
-                {formatIDR(spent, hidden)} / {formatIDR(b.limitAmount, hidden)} ({pct}%)
-              </Text>
+        {budgets.length === 0 ? (
+          <Pressable onPress={() => openBudgetManager()}>
+            <LiquidGlass radius={18} variant="card" contentStyle={styles.budgetCard}>
+              <Text style={styles.emptyText}>{translate(lang, 'noBudgetsYet')}</Text>
             </LiquidGlass>
-          );
-        })}
+          </Pressable>
+        ) : (
+          budgets.map((b) => {
+            const cat = categories.find((c) => c.id === b.categoryId);
+            if (!cat) return null;
+            const spent = categoryTotals.find((ct) => ct.category.id === b.categoryId)?.amount ?? 0;
+            const pct = Math.round((spent / Math.max(1, b.limitAmount)) * 100);
+            const barColor =
+              pct >= 90 ? Colors.rose : pct >= 70 ? Colors.amber : Colors.sage;
+            const diff = b.limitAmount - spent;
+
+            return (
+              <Pressable key={b.categoryId} onPress={() => openBudgetManager(b.categoryId)}>
+                <LiquidGlass
+                  radius={18}
+                  variant="card"
+                  contentStyle={styles.budgetCard}
+                >
+                  <View style={styles.budgetRowTop}>
+                    <View style={styles.budgetCatLeft}>
+                      <View style={[styles.budgetIcon, { backgroundColor: cat.softBg }]}>
+                        <CategoryIcon icon={cat.icon} color={cat.color} size={15} />
+                      </View>
+                      <Text style={styles.budgetCatName} numberOfLines={1}>
+                        {lang === 'id' ? cat.nameId : cat.nameEn}
+                      </Text>
+                    </View>
+                    <View style={styles.budgetRightWrap}>
+                      <Text
+                        style={[
+                          styles.budgetRem,
+                          TabularNumStyle,
+                          diff < 0 && { color: Colors.roseText },
+                        ]}
+                      >
+                        {diff >= 0
+                          ? translate(lang, 'remaining', { amount: formatCompactIDR(diff, lang, hidden) })
+                          : translate(lang, 'overBy', {
+                              amount: formatCompactIDR(Math.abs(diff), lang, hidden),
+                            })}
+                      </Text>
+                      <Pencil size={12} color={Colors.textMuted} />
+                    </View>
+                  </View>
+                  <View style={styles.budgetTrack}>
+                    <View
+                      style={[
+                        styles.budgetFill,
+                        { width: `${Math.min(100, pct)}%`, backgroundColor: barColor },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.budgetMeta, TabularNumStyle]}>
+                    {formatIDR(spent, hidden)} / {formatIDR(b.limitAmount, hidden)} ({pct}%)
+                  </Text>
+                </LiquidGlass>
+              </Pressable>
+            );
+          })
+        )}
       </View>
 
       {/* Recent Transactions */}
@@ -486,6 +632,230 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
           </View>
         </Modal>
       )}
+
+      {/* Manage Budget Per Category Sheet */}
+      <KeyboardModalSheet
+        visible={budgetModalOpen}
+        title={translate(lang, 'manageBudgets')}
+        onClose={() => setBudgetModalOpen(false)}
+      >
+        <Text style={styles.sheetLabel}>{translate(lang, 'categories')}</Text>
+        <View style={styles.wrapChips}>
+          {expenseCategories.map((cat) => {
+            const active = budgetCatId === cat.id;
+            const hasBudget = budgets.some((b) => b.categoryId === cat.id);
+            return (
+              <Pressable
+                key={cat.id}
+                onPress={() => handleSelectBudgetCategory(cat.id)}
+                style={[
+                  styles.pickerChip,
+                  active && { backgroundColor: Colors.caramel, borderColor: Colors.caramel },
+                ]}
+              >
+                <CategoryIcon
+                  icon={cat.icon}
+                  color={active ? Colors.white : cat.color}
+                  size={14}
+                />
+                <Text style={[styles.pickerChipText, active && { color: Colors.white }]}>
+                  {lang === 'id' ? cat.nameId : cat.nameEn}
+                  {hasBudget ? ' •' : ''}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'budgetLimitPlaceholder')}</Text>
+        <TextInput
+          value={budgetLimitInput}
+          onChangeText={setBudgetLimitInput}
+          keyboardType="numeric"
+          placeholder="500000"
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.sheetInput, TabularNumStyle]}
+        />
+
+        <View style={styles.presetRow}>
+          {[300000, 500000, 1000000, 2000000].map((val) => (
+            <Pressable
+              key={val}
+              onPress={() => setBudgetLimitInput(String(val))}
+              style={styles.presetChip}
+            >
+              <Text style={styles.presetChipText}>{formatCompactIDR(val, lang, false)}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable onPress={handleSaveBudget} style={styles.sheetSubmitBtn}>
+          <Text style={styles.sheetSubmitText}>{translate(lang, 'saveBudget')}</Text>
+        </Pressable>
+
+        {budgets.some((b) => b.categoryId === budgetCatId) && (
+          <Pressable onPress={handleRemoveBudget} style={styles.sheetDangerBtn}>
+            <Trash2 size={15} color={Colors.roseText} />
+            <Text style={styles.sheetDangerText}>{translate(lang, 'removeBudget')}</Text>
+          </Pressable>
+        )}
+      </KeyboardModalSheet>
+
+      {/* Manage Dynamic Categories Sheet */}
+      <KeyboardModalSheet
+        visible={catModalOpen}
+        title={
+          editingCatId
+            ? translate(lang, 'editCategory')
+            : translate(lang, 'manageCategories') + ' ' + translate(lang, 'categories')
+        }
+        onClose={() => setCatModalOpen(false)}
+      >
+        {/* Expense / Income Tab Switcher */}
+        <View style={styles.typeSwitchRow}>
+          {(['expense', 'income'] as const).map((t) => {
+            const active = catTypeTab === t;
+            return (
+              <Pressable
+                key={t}
+                onPress={() => resetCategoryForm(t)}
+                style={[styles.typeSwitchBtn, active && styles.typeSwitchBtnActive]}
+              >
+                <Text style={[styles.typeSwitchText, active && styles.typeSwitchTextActive]}>
+                  {translate(lang, t === 'expense' ? 'expense' : 'income')}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.formBox}>
+          <View style={styles.formHeaderRow}>
+            <Text style={styles.formHeading}>
+              {editingCatId ? translate(lang, 'editCategory') : translate(lang, 'addCategory')}
+            </Text>
+            {editingCatId && (
+              <Pressable onPress={() => resetCategoryForm(catTypeTab)}>
+                <Text style={styles.seeAll}>{translate(lang, 'cancel')}</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <Text style={styles.sheetLabel}>{translate(lang, 'categoryNameLabel')}</Text>
+          <TextInput
+            value={catNameInput}
+            onChangeText={setCatNameInput}
+            placeholder={translate(lang, 'categoryNamePlaceholder')}
+            placeholderTextColor={Colors.textMuted}
+            style={styles.sheetInput}
+          />
+
+          <Text style={styles.sheetLabel}>
+            {lang === 'id' ? 'Pilih Ikon' : 'Choose Icon'}
+          </Text>
+          <View style={styles.iconGrid}>
+            {CATEGORY_ICON_OPTIONS.map((ic) => {
+              const active = catIconInput === ic;
+              return (
+                <Pressable
+                  key={ic}
+                  onPress={() => setCatIconInput(ic)}
+                  style={[
+                    styles.iconOptionBtn,
+                    active && { backgroundColor: catColorInput, borderColor: catColorInput },
+                  ]}
+                >
+                  <CategoryIcon
+                    icon={ic}
+                    color={active ? Colors.white : Colors.textSecondary}
+                    size={16}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sheetLabel}>
+            {lang === 'id' ? 'Warna Kategori' : 'Category Color'}
+          </Text>
+          <View style={styles.wrapChips}>
+            {WALLET_PALETTES.map((p) => {
+              const active = catColorInput === p.main;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => {
+                    setCatColorInput(p.main);
+                    setCatSoftBgInput(p.soft);
+                  }}
+                  style={[
+                    styles.colorPill,
+                    {
+                      backgroundColor: active ? p.soft : Colors.white,
+                      borderColor: active ? p.main : Colors.cardBorder,
+                    },
+                  ]}
+                >
+                  <View style={[styles.colorDot, { backgroundColor: p.main }]} />
+                  <Text style={[styles.colorPillText, active && { color: p.dark }]}>
+                    {lang === 'id' ? p.labelId : p.labelEn}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sheetLabel}>
+            {lang === 'id' ? 'Kata Kunci Magic Input (Opsional)' : 'Magic Input Keywords (Optional)'}
+          </Text>
+          <TextInput
+            value={catKeywordsInput}
+            onChangeText={setCatKeywordsInput}
+            placeholder={translate(lang, 'categoryKeywordsPlaceholder')}
+            placeholderTextColor={Colors.textMuted}
+            style={styles.sheetInput}
+          />
+
+          <Pressable onPress={() => void handleSaveCategory()} style={styles.sheetSubmitBtn}>
+            <Text style={styles.sheetSubmitText}>{translate(lang, 'saveCategory')}</Text>
+          </Pressable>
+        </View>
+
+        {/* Existing Categories List */}
+        <Text style={[styles.sheetLabel, { marginTop: 16 }]}>
+          {lang === 'id' ? 'Daftar Kategori Aktif' : 'Active Categories'}
+        </Text>
+        <View style={styles.catManageList}>
+          {categories
+            .filter((c) => c.type === catTypeTab)
+            .map((cat) => (
+              <View key={cat.id} style={styles.catManageRow}>
+                <View style={[styles.budgetIcon, { backgroundColor: cat.softBg }]}>
+                  <CategoryIcon icon={cat.icon} color={cat.color} size={15} />
+                </View>
+                <Text style={styles.catManageName} numberOfLines={1}>
+                  {lang === 'id' ? cat.nameId : cat.nameEn}
+                </Text>
+                <Pressable
+                  onPress={() => startEditCategory(cat)}
+                  hitSlop={6}
+                  style={styles.rowIconAction}
+                  accessibilityLabel={`Edit ${cat.nameId}`}
+                >
+                  <Pencil size={14} color={Colors.caramelDark} />
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleDeleteCategory(cat.id)}
+                  hitSlop={6}
+                  style={[styles.rowIconAction, { backgroundColor: Colors.roseSoft }]}
+                  accessibilityLabel={`Delete ${cat.nameId}`}
+                >
+                  <Trash2 size={14} color={Colors.roseText} />
+                </Pressable>
+              </View>
+            ))}
+        </View>
+      </KeyboardModalSheet>
 
       <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
     </ScrollView>
@@ -858,5 +1228,218 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.sageText,
     textAlign: 'center',
+  },
+  sectionHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  miniManagePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+  },
+  miniManageText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
+  budgetRightWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sheetLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  sheetInput: {
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    borderWidth: 1.3,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  wrapChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  pickerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.white,
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    borderRadius: Radii.pill,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+  },
+  pickerChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 8,
+  },
+  presetChip: {
+    backgroundColor: Colors.caramelSoft,
+    borderRadius: Radii.pill,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+  },
+  presetChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
+  sheetSubmitBtn: {
+    marginTop: 14,
+    backgroundColor: Colors.caramel,
+    borderRadius: Radii.pill,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  sheetSubmitText: {
+    color: Colors.white,
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  sheetDangerBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Colors.roseSoft,
+    borderWidth: 1.2,
+    borderColor: '#F7C2C2',
+    borderRadius: Radii.pill,
+    paddingVertical: 12,
+  },
+  sheetDangerText: {
+    color: Colors.roseText,
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  typeSwitchRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  typeSwitchBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.white,
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+  },
+  typeSwitchBtnActive: {
+    backgroundColor: Colors.caramel,
+    borderColor: Colors.caramel,
+  },
+  typeSwitchText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+  },
+  typeSwitchTextActive: {
+    color: Colors.white,
+  },
+  formBox: {
+    backgroundColor: '#FFF9F2',
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    borderRadius: 18,
+    padding: 13,
+  },
+  formHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  formHeading: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: Colors.textPrimary,
+  },
+  iconGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  iconOptionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: Colors.white,
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: Radii.pill,
+    borderWidth: 1.2,
+  },
+  colorDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+  },
+  colorPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  catManageList: {
+    gap: 7,
+  },
+  catManageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+  },
+  catManageName: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  rowIconAction: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: Colors.caramelSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

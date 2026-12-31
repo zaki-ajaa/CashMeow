@@ -82,7 +82,7 @@ function GoogleAuthContent({ onClose }: GoogleAuthContentProps) {
           {/* Top Bar */}
           <View style={styles.authTopRow}>
             <View style={styles.brandChip}>
-              <Text style={styles.authBrand}>CashMeow 🐾</Text>
+              <Text style={styles.authBrand}>CashMeow</Text>
             </View>
             <View style={styles.topRightRow}>
               <View style={styles.langSwitch}>
@@ -225,13 +225,18 @@ export function PinLockModal({
   onCompleteSetup,
 }: PinLockModalProps) {
   const { safeTop, safeBottom } = useResponsive();
-  const lang = useCashMeowStore((s) => s.settings.language);
+  const settings = useCashMeowStore((s) => s.settings);
   const unlockApp = useCashMeowStore((s) => s.unlockApp);
   const unlockByBiometric = useCashMeowStore((s) => s.unlockByBiometric);
+
+  const lang = settings.language;
+  const hasPin = settings.pinEnabled && settings.pinCode.length === 4;
+  const canUseBiometric = mode === 'unlock' && Platform.OS !== 'web';
 
   const [digits, setDigits] = useState('');
   const [error, setError] = useState('');
   const shakeX = useRef(new Animated.Value(0)).current;
+  const autoPromptedRef = useRef(false);
 
   const triggerShake = () => {
     Animated.sequence([
@@ -267,22 +272,42 @@ export function PinLockModal({
     }
   };
 
-  const handleBiometric = async () => {
+  const handleBiometric = React.useCallback(async () => {
     if (Platform.OS === 'web') return;
     try {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      if (!hasHardware) return;
+      const enrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHardware || !enrolled) {
+        setError(translate(lang, 'biometricUnavailable'));
+        return;
+      }
       const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: translate(lang, 'pinEnterTitle'),
+        promptMessage: translate(lang, 'pinUseBiometric'),
+        fallbackLabel: translate(lang, 'pinEnterTitle'),
       });
       if (res.success) {
         unlockByBiometric();
         onClose?.();
       }
     } catch {
-      // ignore
+      // ignore cancelled prompt
     }
-  };
+  }, [lang, onClose, unlockByBiometric]);
+
+  React.useEffect(() => {
+    if (visible && mode === 'unlock' && settings.biometricEnabled && !autoPromptedRef.current) {
+      autoPromptedRef.current = true;
+      const timer = setTimeout(() => {
+        void handleBiometric();
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+    if (!visible) {
+      autoPromptedRef.current = false;
+      setDigits('');
+      setError('');
+    }
+  }, [visible, mode, settings.biometricEnabled, handleBiometric]);
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'];
 
@@ -293,54 +318,78 @@ export function PinLockModal({
         <View style={styles.pinInner}>
           <KucingOren mood={error ? 'panic' : 'chill'} size={84} />
           <Text style={styles.pinTitle}>
-            {translate(lang, mode === 'setup' ? 'pinSetupTitle' : 'pinEnterTitle')}
+            {translate(
+              lang,
+              mode === 'setup'
+                ? 'pinSetupTitle'
+                : hasPin
+                ? 'pinEnterTitle'
+                : 'pinUseBiometric'
+            )}
           </Text>
           <Text style={styles.pinSubtitle}>{translate(lang, 'pinSubtitle')}</Text>
 
-          <Animated.View style={[styles.dotRow, { transform: [{ translateX: shakeX }] }]}>
-            {[0, 1, 2, 3].map((idx) => (
-              <View
-                key={idx}
-                style={[styles.dot, idx < digits.length && styles.dotFilled]}
-              />
-            ))}
-          </Animated.View>
+          {(mode === 'setup' || hasPin) && (
+            <Animated.View style={[styles.dotRow, { transform: [{ translateX: shakeX }] }]}>
+              {[0, 1, 2, 3].map((idx) => (
+                <View
+                  key={idx}
+                  style={[styles.dot, idx < digits.length && styles.dotFilled]}
+                />
+              ))}
+            </Animated.View>
+          )}
 
           {!!error && <Text style={styles.pinError}>{error}</Text>}
 
-          <View style={styles.keypad}>
-            {keys.map((k) => {
-              if (k === 'bio') {
-                return mode === 'unlock' && Platform.OS !== 'web' ? (
-                  <Pressable key={k} onPress={() => void handleBiometric()} style={styles.keyBtn}>
-                    <Fingerprint size={24} color={Colors.caramelText} />
-                  </Pressable>
-                ) : (
-                  <View key={k} style={styles.keyBtnEmpty} />
-                );
-              }
-              if (k === 'del') {
+          {(mode === 'setup' || hasPin) && (
+            <View style={styles.keypad}>
+              {keys.map((k) => {
+                if (k === 'bio') {
+                  return canUseBiometric ? (
+                    <Pressable key={k} onPress={() => void handleBiometric()} style={styles.keyBtn}>
+                      <Fingerprint size={24} color={Colors.caramelText} />
+                    </Pressable>
+                  ) : (
+                    <View key={k} style={styles.keyBtnEmpty} />
+                  );
+                }
+                if (k === 'del') {
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => setDigits((prev) => prev.slice(0, -1))}
+                      style={styles.keyBtn}
+                    >
+                      <Delete size={22} color={Colors.textPrimary} />
+                    </Pressable>
+                  );
+                }
                 return (
                   <Pressable
                     key={k}
-                    onPress={() => setDigits((prev) => prev.slice(0, -1))}
-                    style={styles.keyBtn}
+                    onPress={() => handleDigit(k)}
+                    style={({ pressed }) => [styles.keyBtn, pressed && styles.keyBtnPressed]}
                   >
-                    <Delete size={22} color={Colors.textPrimary} />
+                    <Text style={styles.keyText}>{k}</Text>
                   </Pressable>
                 );
-              }
-              return (
-                <Pressable
-                  key={k}
-                  onPress={() => handleDigit(k)}
-                  style={({ pressed }) => [styles.keyBtn, pressed && styles.keyBtnPressed]}
-                >
-                  <Text style={styles.keyText}>{k}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+              })}
+            </View>
+          )}
+
+          {canUseBiometric && (settings.biometricEnabled || !hasPin) && (
+            <Pressable
+              onPress={() => void handleBiometric()}
+              style={[
+                styles.openBrowserBtn,
+                { marginTop: 22, paddingHorizontal: 22, paddingVertical: 13 },
+              ]}
+            >
+              <Fingerprint size={18} color={Colors.white} />
+              <Text style={styles.openBrowserText}>{translate(lang, 'pinUseBiometric')}</Text>
+            </Pressable>
+          )}
 
           {mode === 'setup' && onClose && (
             <Pressable

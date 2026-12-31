@@ -226,7 +226,7 @@ export function buildReportHtml(
       <body>
         <div class="header">
           <div>
-            <h1>CashMeow 🐾 ${lang === 'id' ? 'Laporan Keuangan' : 'Financial Report'}</h1>
+            <h1>CashMeow — ${lang === 'id' ? 'Laporan Keuangan' : 'Financial Report'}</h1>
             <div class="header-sub">${escapeHtml(userName)} • ${escapeHtml(formattedDate)}</div>
           </div>
           <div class="rate-pill">

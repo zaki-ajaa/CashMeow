@@ -14,13 +14,13 @@ import {
   AppSettings,
   Budget,
   CashMeowSnapshot,
+  Category,
   Goal,
   RecurringBill,
   Transaction,
   UserProfile,
   Wallet,
 } from '../types/models';
-import { DEFAULT_SETTINGS } from '../data/seedData';
 import { OperationType, db, handleFirestoreError } from './firebase';
 import {
   mergeByIdTimestamp,
@@ -43,6 +43,10 @@ export interface CloudUserDoc {
   updatedAt: string;
 }
 
+export interface CloudCategoryDoc extends Category {
+  categoryKey: string;
+}
+
 export interface CloudDataBundle {
   userDoc: CloudUserDoc | null;
   wallets: Wallet[];
@@ -50,6 +54,7 @@ export interface CloudDataBundle {
   budgets: Budget[];
   goals: Goal[];
   recurringBills: RecurringBill[];
+  categories: CloudCategoryDoc[];
 }
 
 function nowIso(): string {
@@ -215,9 +220,18 @@ export async function bootstrapUserSnapshot(
   }
 }
 
+export type CollectionSliceKey =
+  | 'users'
+  | 'wallets'
+  | 'transactions'
+  | 'budgets'
+  | 'goals'
+  | 'recurringBills'
+  | 'categories';
+
 export function subscribeUserCollections(
   uid: string,
-  onChange: (bundle: CloudDataBundle) => void,
+  onChange: (bundle: CloudDataBundle, changedKey: CollectionSliceKey) => void,
   onError: (error: Error) => void
 ): Unsubscribe {
   const state: CloudDataBundle = {
@@ -227,26 +241,31 @@ export function subscribeUserCollections(
     budgets: [],
     goals: [],
     recurringBills: [],
+    categories: [],
   };
 
   let readyCount = 0;
   const readyFlags = new Set<string>();
-  const emit = (key: string) => {
+  const emit = (key: CollectionSliceKey) => {
     if (!readyFlags.has(key)) {
       readyFlags.add(key);
       readyCount = readyFlags.size;
     }
     if (readyCount >= 2) {
-      onChange({
-        userDoc: state.userDoc,
-        wallets: [...state.wallets],
-        transactions: [...state.transactions].sort(
-          (a, b) => Date.parse(b.date) - Date.parse(a.date)
-        ),
-        budgets: [...state.budgets],
-        goals: [...state.goals],
-        recurringBills: [...state.recurringBills],
-      });
+      onChange(
+        {
+          userDoc: state.userDoc,
+          wallets: [...state.wallets],
+          transactions: [...state.transactions].sort(
+            (a, b) => Date.parse(b.date) - Date.parse(a.date)
+          ),
+          budgets: [...state.budgets],
+          goals: [...state.goals],
+          recurringBills: [...state.recurringBills],
+          categories: [...state.categories],
+        },
+        key
+      );
     }
   };
 
@@ -279,7 +298,6 @@ export function subscribeUserCollections(
           ...(d.data() as Wallet),
           id: d.id,
         }));
-        // Ensure primary wallet appears first
         state.wallets.sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)));
         emit('wallets');
       },
@@ -340,6 +358,20 @@ export function subscribeUserCollections(
         emit('recurringBills');
       },
       handleErr('recurringBills', OperationType.LIST)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'categories'), where('ownerId', '==', uid)),
+      (snap) => {
+        state.categories = snap.docs.map((d) => ({
+          ...(d.data() as CloudCategoryDoc),
+          id: d.id,
+        }));
+        emit('categories');
+      },
+      handleErr('categories', OperationType.LIST)
     )
   );
 
@@ -587,8 +619,39 @@ export async function saveCloudBill(
   }
 }
 
+export async function saveCloudCategory(
+  uid: string,
+  categoryKey: string,
+  category: Category
+): Promise<void> {
+  const cleanKey = categoryKey.slice(0, 60);
+  const id = `${uid}_${cleanKey}`;
+  const path = `categories/${id}`;
+  try {
+    await setDoc(
+      doc(db, 'categories', id),
+      sanitizeOptional({
+        id,
+        ownerId: uid,
+        categoryKey: cleanKey,
+        nameId: category.nameId.slice(0, 60),
+        nameEn: category.nameEn.slice(0, 60),
+        type: category.type,
+        icon: category.icon,
+        color: category.color.slice(0, 20),
+        softBg: category.softBg.slice(0, 20),
+        keywords: (category.keywords || []).slice(0, 25).map((k) => k.slice(0, 32)),
+        hidden: Boolean(category.hidden),
+        updatedAt: nowIso(),
+      })
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
 export async function deleteCloudDocument(
-  collectionName: 'wallets' | 'transactions' | 'budgets' | 'goals' | 'recurringBills',
+  collectionName: 'wallets' | 'transactions' | 'budgets' | 'goals' | 'recurringBills' | 'categories',
   id: string
 ): Promise<void> {
   const path = `${collectionName}/${id}`;

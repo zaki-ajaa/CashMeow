@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
@@ -22,8 +23,10 @@ import {
   Coffee,
   Eye,
   EyeOff,
+  LogOut,
   Plus,
   Receipt,
+  Shield,
   Target,
   Utensils,
 } from 'lucide-react-native';
@@ -44,6 +47,7 @@ import { KucingOren } from '../components/KucingOren';
 import { CategoryIcon, WalletTypeIcon } from '../components/CategoryIcon';
 import { FadeSlideIn, SpringPressable } from '../components/Motion';
 import { AllTransactionsModal } from '../components/AllTransactionsModal';
+import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 import { getHomeOrenQuote, getReactionQuote } from '../data/orenQuotes';
 import { TabKey } from '../components/FloatingTabBar';
 
@@ -81,14 +85,16 @@ export const HomeScreen = React.memo(function HomeScreen({
   const toggleHideBalance = useCashMeowStore((s) => s.toggleHideBalance);
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
   const markBillPaid = useCashMeowStore((s) => s.markBillPaid);
-  const openAuthModal = useCashMeowStore((s) => s.openAuthModal);
-  const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
+  const updateUserName = useCashMeowStore((s) => s.updateUserName);
+  const signOutAccount = useCashMeowStore((s) => s.signOutAccount);
   const syncWithBackendSummary = useCashMeowStore((s) => s.syncWithBackendSummary);
 
   const [activePocketIdx, setActivePocketIdx] = useState(0);
   const [expandedPocketId, setExpandedPocketId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [allTxOpen, setAllTxOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileNameInput, setProfileNameInput] = useState('');
 
   const lang = settings.language;
   const hidden = settings.hideBalance;
@@ -165,6 +171,19 @@ export const HomeScreen = React.memo(function HomeScreen({
     triggerOrenNote(poke.text, poke.mood);
   };
 
+  const openProfileModal = () => {
+    setProfileNameInput(user?.name ?? '');
+    setProfileOpen(true);
+  };
+
+  const handleSaveProfile = () => {
+    const clean = profileNameInput.trim();
+    if (!clean) return;
+    void updateUserName(clean);
+    setProfileOpen(false);
+    triggerOrenNote(translate(lang, 'profileSavedNote'), 'wink');
+  };
+
   const handleRefresh = () => {
     setRefreshing(true);
     void syncWithBackendSummary().finally(() => {
@@ -209,7 +228,7 @@ export const HomeScreen = React.memo(function HomeScreen({
               {translate(lang, 'hello')}
             </Text>
             <Text style={[styles.userName, { fontSize: scaleFont(25) }]} numberOfLines={1}>
-              {user?.name ?? 'Raka'}!
+              {user?.name ?? 'User'}!
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -225,7 +244,7 @@ export const HomeScreen = React.memo(function HomeScreen({
                 {unpaidBill && <View style={styles.notifDot} />}
               </LiquidGlass>
             </SpringPressable>
-            <SpringPressable onPress={handlePokeCat} accessibilityLabel="Kucing Oren">
+            <SpringPressable onPress={openProfileModal} accessibilityLabel="User Profile">
               <View style={styles.avatarRing}>
                 <KucingOren mood={homeOren.mood} size={38} />
               </View>
@@ -235,7 +254,7 @@ export const HomeScreen = React.memo(function HomeScreen({
 
         {isAuthenticated && (
           <Pressable
-            onPress={openAuthModal}
+            onPress={openProfileModal}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -434,6 +453,37 @@ export const HomeScreen = React.memo(function HomeScreen({
             );
           })}
         </View>
+      </FadeSlideIn>
+
+      {/* Quick Navigation Strip: Transfer, Tagihan, Target, Laporan (Easy Reach!) */}
+      <FadeSlideIn delay={70} offsetY={10}>
+        <LiquidGlass
+          radius={Radii.lg}
+          variant="card"
+          style={{ marginTop: 2, marginBottom: 14 }}
+          contentStyle={styles.shortcutStrip}
+        >
+          <ShortcutMini
+            icon={<ArrowLeftRight size={18} color={Colors.caramelDark} />}
+            label={translate(lang, 'shortcutTransfer')}
+            onPress={onOpenTransfer}
+          />
+          <ShortcutMini
+            icon={<Receipt size={18} color={Colors.caramelDark} />}
+            label={translate(lang, 'shortcutBills')}
+            onPress={() => onNavigate('target')}
+          />
+          <ShortcutMini
+            icon={<Target size={18} color={Colors.sageText} />}
+            label={translate(lang, 'shortcutGoals')}
+            onPress={() => onNavigate('target')}
+          />
+          <ShortcutMini
+            icon={<BarChart3 size={18} color={Colors.sky} />}
+            label={translate(lang, 'shortcutReport')}
+            onPress={() => onNavigate('analytics')}
+          />
+        </LiquidGlass>
       </FadeSlideIn>
 
       {/* Cashflow Pulse Strip: Pemasukan vs Pengeluaran */}
@@ -734,35 +784,89 @@ export const HomeScreen = React.memo(function HomeScreen({
         </LiquidGlass>
       </FadeSlideIn>
 
-      {/* Compact Shortcut Strip */}
-      <LiquidGlass
-        radius={Radii.lg}
-        variant="default"
-        style={{ marginTop: 14 }}
-        contentStyle={styles.shortcutStrip}
-      >
-        <ShortcutMini
-          icon={<ArrowLeftRight size={17} color={Colors.caramelDark} />}
-          label={translate(lang, 'shortcutTransfer')}
-          onPress={onOpenTransfer}
-        />
-        <ShortcutMini
-          icon={<Receipt size={17} color={Colors.caramelDark} />}
-          label={translate(lang, 'shortcutBills')}
-          onPress={() => onNavigate('target')}
-        />
-        <ShortcutMini
-          icon={<Target size={17} color={Colors.sageText} />}
-          label={translate(lang, 'shortcutGoals')}
-          onPress={() => onNavigate('target')}
-        />
-        <ShortcutMini
-          icon={<BarChart3 size={17} color={Colors.sky} />}
-          label={translate(lang, 'shortcutReport')}
-          onPress={() => onNavigate('analytics')}
-        />
-      </LiquidGlass>
       <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
+
+      {/* User Profile Sheet (tapped from top-right Kucing Oren avatar) */}
+      <KeyboardModalSheet
+        visible={profileOpen}
+        title={translate(lang, 'profileTitle')}
+        onClose={() => setProfileOpen(false)}
+      >
+        <View style={styles.profileHeaderCard}>
+          <View style={styles.profileAvatarBig}>
+            <KucingOren mood={homeOren.mood} size={50} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.profileNameBig} numberOfLines={1}>
+              {user?.name ?? 'User'}
+            </Text>
+            {!!user?.email && (
+              <Text style={styles.profileEmail} numberOfLines={1}>
+                {user.email}
+              </Text>
+            )}
+            <View style={styles.profileSyncRow}>
+              <View
+                style={[
+                  styles.profileSyncDot,
+                  {
+                    backgroundColor:
+                      syncStatus === 'synced'
+                        ? Colors.sage
+                        : syncStatus === 'syncing'
+                        ? Colors.amber
+                        : Colors.caramel,
+                  },
+                ]}
+              />
+              <Text style={styles.profileSyncText}>
+                {syncStatus === 'synced'
+                  ? translate(lang, 'syncStatusSynced')
+                  : syncStatus === 'syncing'
+                  ? translate(lang, 'syncStatusSyncing')
+                  : translate(lang, 'syncStatusOffline')}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <Text style={styles.profileFieldLabel}>{translate(lang, 'profileNameLabel')}</Text>
+        <TextInput
+          value={profileNameInput}
+          onChangeText={setProfileNameInput}
+          placeholder={translate(lang, 'profileNamePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.profileInput}
+        />
+
+        <SpringPressable onPress={handleSaveProfile} style={styles.profileSaveBtn}>
+          <Text style={styles.profileSaveText}>{translate(lang, 'profileSaveCta')}</Text>
+        </SpringPressable>
+
+        <SpringPressable
+          onPress={() => {
+            setProfileOpen(false);
+            onNavigate('target');
+          }}
+          style={styles.profileActionBtn}
+        >
+          <Shield size={16} color={Colors.sageText} />
+          <Text style={styles.profileActionText}>{translate(lang, 'profileSecurityBtn')}</Text>
+        </SpringPressable>
+
+        {isAuthenticated && (
+          <SpringPressable
+            onPress={() => {
+              setProfileOpen(false);
+              void signOutAccount();
+            }}
+            style={styles.profileSignOutBtn}
+          >
+            <LogOut size={16} color={Colors.roseText} />
+            <Text style={styles.profileSignOutText}>{translate(lang, 'signOutGoogle')}</Text>
+          </SpringPressable>
+        )}
+      </KeyboardModalSheet>
     </ScrollView>
   );
 });
@@ -1390,5 +1494,116 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '800',
     color: Colors.textSecondary,
+  },
+  profileHeaderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFF9F2',
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    borderRadius: 18,
+    padding: 13,
+    marginBottom: 14,
+  },
+  profileAvatarBig: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Colors.caramelSoft,
+    borderWidth: 2,
+    borderColor: Colors.caramel,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileNameBig: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: Colors.textPrimary,
+  },
+  profileEmail: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  profileSyncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 5,
+  },
+  profileSyncDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  profileSyncText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: Colors.sageText,
+  },
+  profileFieldLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
+  profileInput: {
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    borderWidth: 1.3,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  profileSaveBtn: {
+    marginTop: 14,
+    backgroundColor: Colors.caramel,
+    borderRadius: Radii.pill,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  profileSaveText: {
+    color: Colors.white,
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  profileActionBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.sageSoft,
+    borderWidth: 1.2,
+    borderColor: '#B3E5CE',
+    borderRadius: Radii.pill,
+    paddingVertical: 12,
+  },
+  profileActionText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.sageText,
+  },
+  profileSignOutBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.roseSoft,
+    borderWidth: 1.2,
+    borderColor: '#F7C2C2',
+    borderRadius: Radii.pill,
+    paddingVertical: 12,
+  },
+  profileSignOutText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.roseText,
   },
 });

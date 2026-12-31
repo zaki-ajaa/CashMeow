@@ -227,13 +227,14 @@ function CashMeowAppShell() {
     setDepositTrigger((n) => n + 1);
   }, [handleSelectTab]);
 
+  const biometricEnabled = useCashMeowStore((s) => s.settings.biometricEnabled);
   const handlePinShortcut = useCallback(() => {
-    if (pinEnabled && pinCode.length === 4) {
+    if ((pinEnabled && pinCode.length === 4) || biometricEnabled) {
       lockApp();
     } else {
       setPinSetupOpen(true);
     }
-  }, [pinEnabled, pinCode, lockApp]);
+  }, [pinEnabled, pinCode, biometricEnabled, lockApp]);
 
   const openQuickAddBlank = useCallback(() => openQuickEntry(), [openQuickEntry]);
   const openMagicChat = useCallback(() => openQuickEntry({ focusMagic: true }), [openQuickEntry]);
@@ -344,7 +345,7 @@ function CashMeowAppShell() {
             >
               <View style={styles.exitToast}>
                 <Text style={styles.exitToastText}>
-                  🐾 {translate(language, 'backAgainToExit')}
+                  {translate(language, 'backAgainToExit')}
                 </Text>
               </View>
             </View>

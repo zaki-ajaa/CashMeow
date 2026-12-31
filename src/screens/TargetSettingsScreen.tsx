@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,16 +10,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
 import {
   CheckCircle2,
   EyeOff,
+  Fingerprint,
   Globe,
   Lock,
   LogOut,
+  Pencil,
   Plus,
   Receipt,
   Sparkles,
   Target,
+  Trash2,
   Zap,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
@@ -27,10 +31,12 @@ import { useResponsive } from '../theme/useResponsive';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
 import { formatIDR, getMonthKey } from '../utils/format';
-import { Goal } from '../types/models';
+import { Goal, RecurringBill } from '../types/models';
 import { KucingOren } from '../components/KucingOren';
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
+
+const GOAL_EMOJIS = ['🎯', '✈️', '💻', '🏠', '🚗', '📱', '🎓', '💍', '🛡️', '🏖️'];
 
 interface TargetSettingsScreenProps {
   openDepositTrigger?: number;
@@ -49,58 +55,132 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
   const goals = useCashMeowStore((s) => s.goals);
   const recurringBills = useCashMeowStore((s) => s.recurringBills);
   const wallets = useCashMeowStore((s) => s.wallets);
+  const categories = useCashMeowStore((s) => s.categories);
   const settings = useCashMeowStore((s) => s.settings);
   const addGoal = useCashMeowStore((s) => s.addGoal);
+  const updateGoal = useCashMeowStore((s) => s.updateGoal);
+  const deleteGoal = useCashMeowStore((s) => s.deleteGoal);
   const depositToGoal = useCashMeowStore((s) => s.depositToGoal);
   const addBill = useCashMeowStore((s) => s.addBill);
+  const updateBill = useCashMeowStore((s) => s.updateBill);
+  const deleteBill = useCashMeowStore((s) => s.deleteBill);
   const markBillPaid = useCashMeowStore((s) => s.markBillPaid);
+  const unmarkBillPaid = useCashMeowStore((s) => s.unmarkBillPaid);
   const setLanguage = useCashMeowStore((s) => s.setLanguage);
   const toggleBolaOren = useCashMeowStore((s) => s.toggleBolaOren);
   const toggleHideBalance = useCashMeowStore((s) => s.toggleHideBalance);
   const toggleLitePerformanceMode = useCashMeowStore((s) => s.toggleLitePerformanceMode);
   const disablePin = useCashMeowStore((s) => s.disablePin);
+  const setBiometricEnabled = useCashMeowStore((s) => s.setBiometricEnabled);
   const setMonthlyBudgetTotal = useCashMeowStore((s) => s.setMonthlyBudgetTotal);
   const signInWithGoogleAccount = useCashMeowStore((s) => s.signInWithGoogleAccount);
   const signOutAccount = useCashMeowStore((s) => s.signOutAccount);
 
-  const [addGoalOpen, setAddGoalOpen] = useState(false);
+  // Add / Edit Goal state
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalTarget, setGoalTarget] = useState('');
+  const [goalCurrent, setGoalCurrent] = useState('0');
+  const [goalEmoji, setGoalEmoji] = useState('🎯');
+  const [goalAccent, setGoalAccent] = useState<Goal['accent']>('sage');
 
+  // Deposit to Goal state
   const [depositGoal, setDepositGoal] = useState<Goal | null>(null);
   const [depositWalletId, setDepositWalletId] = useState(wallets[0]?.id ?? '');
   const [depositAmount, setDepositAmount] = useState('250000');
 
-  const [addBillOpen, setAddBillOpen] = useState(false);
+  // Add / Edit Bill state
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [editingBill, setEditingBill] = useState<RecurringBill | null>(null);
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
   const [billDueDay, setBillDueDay] = useState('15');
+  const [billCategoryId, setBillCategoryId] = useState('housing');
+  const [billWalletId, setBillWalletId] = useState(wallets[0]?.id ?? '');
 
   const [budgetEdit, setBudgetEdit] = useState(String(settings.monthlyBudgetTotal));
+  const [biometricError, setBiometricError] = useState('');
+
+  // Guard trigger with ref so Firestore updates NEVER re-open the Setor modal randomly!
+  const lastDepositTriggerRef = useRef(0);
 
   React.useEffect(() => {
-    if (openDepositTrigger && goals.length > 0) {
+    if (
+      openDepositTrigger &&
+      openDepositTrigger > lastDepositTriggerRef.current &&
+      goals.length > 0
+    ) {
+      lastDepositTriggerRef.current = openDepositTrigger;
       setDepositGoal(goals[0]);
       setDepositWalletId(wallets[0]?.id ?? '');
     }
   }, [openDepositTrigger, goals, wallets]);
 
+  React.useEffect(() => {
+    setBudgetEdit(String(settings.monthlyBudgetTotal));
+  }, [settings.monthlyBudgetTotal]);
+
   const lang = settings.language;
   const hidden = settings.hideBalance;
   const currentMonth = getMonthKey();
 
-  const handleAddGoal = () => {
-    const target = parseInt(goalTarget.replace(/[^\d]/g, ''), 10) || 0;
-    if (!goalTitle.trim() || target <= 0) return;
-    addGoal({
-      title: goalTitle,
-      targetAmount: target,
-      emoji: '🎯',
-      accent: goals.length % 2 === 0 ? 'sage' : 'caramel',
-    });
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'expense'),
+    [categories]
+  );
+
+  const openAddGoal = () => {
+    setEditingGoal(null);
     setGoalTitle('');
     setGoalTarget('');
-    setAddGoalOpen(false);
+    setGoalCurrent('0');
+    setGoalEmoji('🎯');
+    setGoalAccent(goals.length % 2 === 0 ? 'sage' : 'caramel');
+    setGoalModalOpen(true);
+  };
+
+  const openEditGoal = (g: Goal) => {
+    setEditingGoal(g);
+    setGoalTitle(g.title);
+    setGoalTarget(String(g.targetAmount));
+    setGoalCurrent(String(g.currentAmount));
+    setGoalEmoji(g.emoji || '🎯');
+    setGoalAccent(g.accent);
+    setGoalModalOpen(true);
+  };
+
+  const handleSaveGoal = () => {
+    const target = parseInt(goalTarget.replace(/[^\d]/g, ''), 10) || 0;
+    const current = Math.max(0, parseInt(goalCurrent.replace(/[^\d]/g, ''), 10) || 0);
+    if (!goalTitle.trim() || target <= 0) return;
+
+    if (editingGoal) {
+      updateGoal(editingGoal.id, {
+        title: goalTitle,
+        targetAmount: target,
+        currentAmount: current,
+        emoji: goalEmoji,
+        accent: goalAccent,
+      });
+    } else {
+      addGoal({
+        title: goalTitle,
+        targetAmount: target,
+        emoji: goalEmoji,
+        accent: goalAccent,
+      });
+    }
+    setGoalModalOpen(false);
+    setEditingGoal(null);
+  };
+
+  const handleDeleteGoal = (id: string) => {
+    deleteGoal(id);
+    if (editingGoal?.id === id) {
+      setGoalModalOpen(false);
+      setEditingGoal(null);
+    }
   };
 
   const handleDeposit = () => {
@@ -113,20 +193,91 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
     }
   };
 
-  const handleAddBill = () => {
+  const openAddBill = () => {
+    setEditingBill(null);
+    setBillTitle('');
+    setBillAmount('');
+    setBillDueDay('15');
+    setBillCategoryId(expenseCategories[0]?.id ?? 'housing');
+    setBillWalletId(wallets[0]?.id ?? '');
+    setBillModalOpen(true);
+  };
+
+  const openEditBill = (b: RecurringBill) => {
+    setEditingBill(b);
+    setBillTitle(b.title);
+    setBillAmount(String(b.amount));
+    setBillDueDay(String(b.dueDay));
+    setBillCategoryId(b.categoryId || 'housing');
+    setBillWalletId(b.walletId || wallets[0]?.id || '');
+    setBillModalOpen(true);
+  };
+
+  const handleSaveBill = () => {
     const amt = parseInt(billAmount.replace(/[^\d]/g, ''), 10) || 0;
-    const day = parseInt(billDueDay.replace(/[^\d]/g, ''), 10) || 1;
+    const day = Math.min(31, Math.max(1, parseInt(billDueDay.replace(/[^\d]/g, ''), 10) || 1));
     if (!billTitle.trim() || amt <= 0) return;
-    addBill({
+
+    const payload = {
       title: billTitle,
       amount: amt,
       dueDay: day,
-      categoryId: 'housing',
-      walletId: wallets[0]?.id ?? '',
-    });
-    setBillTitle('');
-    setBillAmount('');
-    setAddBillOpen(false);
+      categoryId: billCategoryId || 'housing',
+      walletId: billWalletId || wallets[0]?.id || '',
+    };
+
+    if (editingBill) {
+      updateBill(editingBill.id, payload);
+    } else {
+      addBill(payload);
+    }
+    setBillModalOpen(false);
+    setEditingBill(null);
+  };
+
+  const handleDeleteBill = (id: string) => {
+    deleteBill(id);
+    if (editingBill?.id === id) {
+      setBillModalOpen(false);
+      setEditingBill(null);
+    }
+  };
+
+  const handleTogglePin = (nextVal: boolean) => {
+    if (nextVal) {
+      onRequestPinSetup();
+    } else {
+      disablePin();
+    }
+  };
+
+  const handleToggleBiometric = async (nextVal: boolean) => {
+    setBiometricError('');
+    if (!nextVal) {
+      setBiometricEnabled(false);
+      return;
+    }
+    if (Platform.OS === 'web') {
+      setBiometricError(translate(lang, 'biometricUnavailable'));
+      return;
+    }
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHw || !enrolled) {
+        setBiometricError(translate(lang, 'biometricUnavailable'));
+        return;
+      }
+      const res = await LocalAuthentication.authenticateAsync({
+        promptMessage: translate(lang, 'biometricLockLabel'),
+        cancelLabel: translate(lang, 'cancel'),
+      });
+      if (res.success) {
+        setBiometricEnabled(true);
+      }
+    } catch {
+      setBiometricError(translate(lang, 'biometricUnavailable'));
+    }
   };
 
   return (
@@ -166,7 +317,7 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
             {translate(lang, 'savingsGoals')}
           </Text>
         </View>
-        <Pressable onPress={() => setAddGoalOpen(true)}>
+        <Pressable onPress={openAddGoal}>
           <LiquidGlass radius={Radii.pill} variant="orb" contentStyle={styles.miniAddPill}>
             <Plus size={13} color={Colors.textPrimary} />
             <Text style={styles.miniAddText}>{translate(lang, 'addGoal')}</Text>
@@ -196,20 +347,40 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
                     </Text>
                   </View>
                 </View>
-                <Pressable
-                  onPress={() => {
-                    setDepositGoal(g);
-                    setDepositWalletId(wallets[0]?.id ?? '');
-                  }}
-                  style={styles.depositBtn}
-                >
-                  <Text style={styles.depositBtnText}>{translate(lang, 'deposit')}</Text>
-                </Pressable>
+                <View style={styles.cardActionRow}>
+                  <Pressable
+                    onPress={() => openEditGoal(g)}
+                    hitSlop={6}
+                    style={styles.miniIconBtn}
+                    accessibilityLabel={`Edit ${g.title}`}
+                  >
+                    <Pencil size={13} color={Colors.caramelDark} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setDepositGoal(g);
+                      setDepositWalletId(wallets[0]?.id ?? '');
+                    }}
+                    style={styles.depositBtn}
+                  >
+                    <Text style={styles.depositBtnText}>{translate(lang, 'deposit')}</Text>
+                  </Pressable>
+                </View>
               </View>
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: fill }]} />
               </View>
-              <Text style={[styles.goalPct, TabularNumStyle]}>{pct}%</Text>
+              <View style={styles.goalFooterRow}>
+                <Pressable
+                  onPress={() => handleDeleteGoal(g.id)}
+                  hitSlop={6}
+                  style={styles.inlineDeleteLink}
+                >
+                  <Trash2 size={12} color={Colors.roseText} />
+                  <Text style={styles.inlineDeleteText}>{translate(lang, 'delete')}</Text>
+                </Pressable>
+                <Text style={[styles.goalPct, TabularNumStyle]}>{pct}%</Text>
+              </View>
             </LiquidGlass>
           );
         })}
@@ -223,7 +394,7 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
             {translate(lang, 'recurringBills')}
           </Text>
         </View>
-        <Pressable onPress={() => setAddBillOpen(true)}>
+        <Pressable onPress={openAddBill}>
           <LiquidGlass radius={Radii.pill} variant="orb" contentStyle={styles.miniAddPill}>
             <Plus size={13} color={Colors.textPrimary} />
             <Text style={styles.miniAddText}>{translate(lang, 'addBill')}</Text>
@@ -244,16 +415,26 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
                   {formatIDR(bill.amount, hidden)} • {translate(lang, 'dueDay', { day: bill.dueDay })}
                 </Text>
               </View>
-              {isPaid ? (
-                <View style={styles.paidBadge}>
-                  <CheckCircle2 size={14} color={Colors.sageText} />
-                  <Text style={styles.paidText}>{translate(lang, 'paid')}</Text>
-                </View>
-              ) : (
-                <Pressable onPress={() => markBillPaid(bill.id)} style={styles.markPaidBtn}>
-                  <Text style={styles.markPaidText}>{translate(lang, 'markPaid')}</Text>
+              <View style={styles.cardActionRow}>
+                <Pressable
+                  onPress={() => openEditBill(bill)}
+                  hitSlop={6}
+                  style={styles.miniIconBtn}
+                  accessibilityLabel={`Edit ${bill.title}`}
+                >
+                  <Pencil size={13} color={Colors.caramelDark} />
                 </Pressable>
-              )}
+                {isPaid ? (
+                  <Pressable onPress={() => unmarkBillPaid(bill.id)} style={styles.paidBadge}>
+                    <CheckCircle2 size={14} color={Colors.sageText} />
+                    <Text style={styles.paidText}>{translate(lang, 'paid')}</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable onPress={() => markBillPaid(bill.id)} style={styles.markPaidBtn}>
+                    <Text style={styles.markPaidText}>{translate(lang, 'markPaid')}</Text>
+                  </Pressable>
+                )}
+              </View>
             </LiquidGlass>
           );
         })}
@@ -387,24 +568,54 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           />
         </View>
 
-        {/* PIN Lock Toggle */}
-        <View style={[styles.settingRow, styles.settingDivider]}>
+        {/* PIN Lock Toggle — Entire Row 1-Tap Pressable + Change PIN shortcut */}
+        <Pressable
+          onPress={() => handleTogglePin(!settings.pinEnabled)}
+          style={[styles.settingRow, styles.settingDivider]}
+        >
           <View style={[styles.settingLeft, { flex: 1 }]}>
             <Lock size={18} color={Colors.sageText} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingLabel}>{translate(lang, 'pinLockLabel')}</Text>
               <Text style={styles.settingDesc}>{translate(lang, 'pinLockDesc')}</Text>
+              {settings.pinEnabled && (
+                <Pressable onPress={onRequestPinSetup} style={styles.changePinLink} hitSlop={6}>
+                  <Text style={styles.changePinText}>{translate(lang, 'changePin')}</Text>
+                </Pressable>
+              )}
             </View>
           </View>
           <Switch
             value={settings.pinEnabled}
-            onValueChange={(val) => {
-              if (val) onRequestPinSetup();
-              else disablePin();
-            }}
+            onValueChange={handleTogglePin}
             trackColor={{ false: Colors.cardSoft, true: Colors.sage }}
             thumbColor={Colors.white}
           />
+        </Pressable>
+
+        {/* Fingerprint / Biometric Lock Toggle */}
+        <View style={styles.settingDivider}>
+          <Pressable
+            onPress={() => void handleToggleBiometric(!settings.biometricEnabled)}
+            style={styles.settingRow}
+          >
+            <View style={[styles.settingLeft, { flex: 1 }]}>
+              <Fingerprint size={18} color={Colors.caramelDark} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingLabel}>{translate(lang, 'biometricLockLabel')}</Text>
+                <Text style={styles.settingDesc}>{translate(lang, 'biometricLockDesc')}</Text>
+              </View>
+            </View>
+            <Switch
+              value={settings.biometricEnabled}
+              onValueChange={(val) => void handleToggleBiometric(val)}
+              trackColor={{ false: Colors.cardSoft, true: Colors.sage }}
+              thumbColor={Colors.white}
+            />
+          </Pressable>
+          {!!biometricError && (
+            <Text style={styles.biometricErrText}>{biometricError}</Text>
+          )}
         </View>
 
         {/* Lite Performance Mode Toggle */}
@@ -476,15 +687,19 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           marginTop: 16,
         }}
       >
-        CashMeow v1.0.1 🐾
+        CashMeow v1.0.1
       </Text>
 
-      {/* Add Goal Keyboard-Safe Sheet */}
+      {/* Add / Edit Goal Keyboard-Safe Sheet */}
       <KeyboardModalSheet
-        visible={addGoalOpen}
-        title={translate(lang, 'addGoal')}
-        onClose={() => setAddGoalOpen(false)}
+        visible={goalModalOpen}
+        title={editingGoal ? translate(lang, 'editGoal') : translate(lang, 'addGoal')}
+        onClose={() => {
+          setGoalModalOpen(false);
+          setEditingGoal(null);
+        }}
       >
+        <Text style={styles.sheetLabel}>{translate(lang, 'goalTitlePlaceholder')}</Text>
         <TextInput
           value={goalTitle}
           onChangeText={setGoalTitle}
@@ -492,17 +707,84 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           placeholderTextColor={Colors.textMuted}
           style={styles.input}
         />
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'goalTargetLabel')}</Text>
         <TextInput
           value={goalTarget}
           onChangeText={setGoalTarget}
           keyboardType="numeric"
-          placeholder={translate(lang, 'goalTargetLabel')}
+          placeholder="5000000"
           placeholderTextColor={Colors.textMuted}
-          style={[styles.input, { marginTop: 10 }]}
+          style={[styles.input, TabularNumStyle]}
         />
-        <Pressable onPress={handleAddGoal} style={styles.submitBtn}>
-          <Text style={styles.submitBtnText}>{translate(lang, 'saveGoal')}</Text>
+
+        {editingGoal && (
+          <>
+            <Text style={styles.sheetLabel}>{translate(lang, 'currentSavedLabel')}</Text>
+            <TextInput
+              value={goalCurrent}
+              onChangeText={setGoalCurrent}
+              keyboardType="numeric"
+              placeholder="0"
+              placeholderTextColor={Colors.textMuted}
+              style={[styles.input, TabularNumStyle]}
+            />
+          </>
+        )}
+
+        <Text style={styles.sheetLabel}>{lang === 'id' ? 'Ikon Target' : 'Goal Emoji'}</Text>
+        <View style={styles.emojiGrid}>
+          {GOAL_EMOJIS.map((em) => (
+            <Pressable
+              key={em}
+              onPress={() => setGoalEmoji(em)}
+              style={[styles.emojiChoice, goalEmoji === em && styles.emojiChoiceActive]}
+            >
+              <Text style={{ fontSize: 18 }}>{em}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.accentToggleRow}>
+          {(['sage', 'caramel'] as const).map((acc) => (
+            <Pressable
+              key={acc}
+              onPress={() => setGoalAccent(acc)}
+              style={[
+                styles.accentChoice,
+                goalAccent === acc && {
+                  backgroundColor: acc === 'sage' ? Colors.sage : Colors.caramel,
+                  borderColor: acc === 'sage' ? Colors.sage : Colors.caramel,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.accentChoiceText,
+                  goalAccent === acc && { color: Colors.white },
+                ]}
+              >
+                {acc === 'sage' ? 'Sage' : 'Caramel'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable onPress={handleSaveGoal} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>
+            {editingGoal ? translate(lang, 'save') : translate(lang, 'saveGoal')}
+          </Text>
         </Pressable>
+
+        {editingGoal && (
+          <Pressable
+            onPress={() => handleDeleteGoal(editingGoal.id)}
+            style={styles.deleteDangerBtn}
+          >
+            <Trash2 size={15} color={Colors.roseText} />
+            <Text style={styles.deleteDangerText}>{translate(lang, 'deleteGoal')}</Text>
+          </Pressable>
+        )}
       </KeyboardModalSheet>
 
       {/* Deposit to Goal Keyboard-Safe Sheet */}
@@ -539,19 +821,23 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           keyboardType="numeric"
           placeholder="250000"
           placeholderTextColor={Colors.textMuted}
-          style={styles.input}
+          style={[styles.input, TabularNumStyle]}
         />
         <Pressable onPress={handleDeposit} style={styles.submitBtn}>
           <Text style={styles.submitBtnText}>{translate(lang, 'depositCta')}</Text>
         </Pressable>
       </KeyboardModalSheet>
 
-      {/* Add Bill Keyboard-Safe Sheet */}
+      {/* Add / Edit Bill Keyboard-Safe Sheet */}
       <KeyboardModalSheet
-        visible={addBillOpen}
-        title={translate(lang, 'addBill')}
-        onClose={() => setAddBillOpen(false)}
+        visible={billModalOpen}
+        title={editingBill ? translate(lang, 'editBill') : translate(lang, 'addBill')}
+        onClose={() => {
+          setBillModalOpen(false);
+          setEditingBill(null);
+        }}
       >
+        <Text style={styles.sheetLabel}>{translate(lang, 'billTitlePlaceholder')}</Text>
         <TextInput
           value={billTitle}
           onChangeText={setBillTitle}
@@ -559,25 +845,90 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
           placeholderTextColor={Colors.textMuted}
           style={styles.input}
         />
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'amount')}</Text>
         <TextInput
           value={billAmount}
           onChangeText={setBillAmount}
           keyboardType="numeric"
           placeholder="350000"
           placeholderTextColor={Colors.textMuted}
-          style={[styles.input, { marginTop: 10 }]}
+          style={[styles.input, TabularNumStyle]}
         />
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'billDueDayLabel')}</Text>
         <TextInput
           value={billDueDay}
           onChangeText={setBillDueDay}
           keyboardType="numeric"
-          placeholder={translate(lang, 'billDueDayLabel')}
+          placeholder="15"
           placeholderTextColor={Colors.textMuted}
-          style={[styles.input, { marginTop: 10 }]}
+          style={[styles.input, TabularNumStyle]}
         />
-        <Pressable onPress={handleAddBill} style={styles.submitBtn}>
-          <Text style={styles.submitBtnText}>{translate(lang, 'saveBill')}</Text>
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'billCategoryLabel')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 7, marginBottom: 6 }}
+        >
+          {expenseCategories.map((c) => (
+            <Pressable
+              key={c.id}
+              onPress={() => setBillCategoryId(c.id)}
+              style={[styles.walletChip, billCategoryId === c.id && styles.walletChipActive]}
+            >
+              <Text
+                style={[
+                  styles.walletChipText,
+                  billCategoryId === c.id && { color: Colors.white },
+                ]}
+              >
+                {lang === 'id' ? c.nameId : c.nameEn}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <Text style={styles.sheetLabel}>{translate(lang, 'billWalletLabel')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 7, marginBottom: 6 }}
+        >
+          {wallets.map((w) => (
+            <Pressable
+              key={w.id}
+              onPress={() => setBillWalletId(w.id)}
+              style={[styles.walletChip, billWalletId === w.id && styles.walletChipActive]}
+            >
+              <Text
+                style={[
+                  styles.walletChipText,
+                  billWalletId === w.id && { color: Colors.white },
+                ]}
+              >
+                {w.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <Pressable onPress={handleSaveBill} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>
+            {editingBill ? translate(lang, 'save') : translate(lang, 'saveBill')}
+          </Text>
         </Pressable>
+
+        {editingBill && (
+          <Pressable
+            onPress={() => handleDeleteBill(editingBill.id)}
+            style={styles.deleteDangerBtn}
+          >
+            <Trash2 size={15} color={Colors.roseText} />
+            <Text style={styles.deleteDangerText}>{translate(lang, 'deleteBill')}</Text>
+          </Pressable>
+        )}
       </KeyboardModalSheet>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -902,5 +1253,116 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: 15,
     fontWeight: '700',
+  },
+  cardActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  miniIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: Colors.caramelSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 7,
+  },
+  inlineDeleteLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 2,
+  },
+  inlineDeleteText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.roseText,
+  },
+  changePinLink: {
+    marginTop: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.caramelSoft,
+    borderRadius: Radii.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 9,
+  },
+  changePinText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
+  biometricErrText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.roseText,
+    paddingBottom: 10,
+  },
+  sheetLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  emojiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  emojiChoice: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: Colors.white,
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiChoiceActive: {
+    backgroundColor: Colors.caramelSoft,
+    borderColor: Colors.caramel,
+  },
+  accentToggleRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  accentChoice: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.white,
+    borderWidth: 1.2,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+  },
+  accentChoiceText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+  },
+  deleteDangerBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Colors.roseSoft,
+    borderWidth: 1.2,
+    borderColor: '#F7C2C2',
+    borderRadius: Radii.pill,
+    paddingVertical: 12,
+  },
+  deleteDangerText: {
+    color: Colors.roseText,
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });

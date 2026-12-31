@@ -57,23 +57,25 @@ export function QuickEntryModal({
   const [sliderWidth, setSliderWidth] = useState(260);
 
   const magicInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const prevVisibleRef = useRef(false);
   const lang = settings.language;
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !prevVisibleRef.current) {
       setType('expense');
-      setWalletId(wallets[1]?.id ?? wallets[0]?.id ?? '');
-      setToWalletId(wallets[0]?.id ?? '');
+      setWalletId(wallets[0]?.id ?? '');
+      setToWalletId(wallets[1]?.id ?? wallets[0]?.id ?? '');
       setAmount(25_000);
       setAmountInput('25000');
-      setCategoryId(initialCategoryId ?? 'coffee');
+      setCategoryId(initialCategoryId ?? categories.find((c) => c.type === 'expense')?.id ?? 'coffee');
       setMagicText('');
       setNoteTitle('');
       if (autoFocusMagic) {
         setTimeout(() => magicInputRef.current?.focus(), 220);
       }
     }
-  }, [visible, initialCategoryId, autoFocusMagic, wallets]);
+    prevVisibleRef.current = visible;
+  }, [visible, initialCategoryId, autoFocusMagic, wallets, categories]);
 
   const parsedMagic = useMemo(
     () => parseMagicInput(magicText, wallets, categories),
@@ -211,7 +213,7 @@ export function QuickEntryModal({
             </LiquidGlass>
 
             {/* From Wallet Selector */}
-            <Text style={styles.sectionLabel}>🐾 {translate(lang, 'fromWallet')}</Text>
+            <Text style={styles.sectionLabel}>{translate(lang, 'fromWallet')}</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}

@@ -303,7 +303,7 @@ export const BolaOren = React.memo(function BolaOren({
               >
               {/* Top Language Pill inside Bola Oren */}
               <View style={styles.panelTopRow}>
-                <Text style={styles.panelBrand}>CashMeow 🐾</Text>
+                <Text style={styles.panelBrand}>CashMeow</Text>
                 <View style={styles.langPill}>
                   <Pressable
                     onPress={() => setLanguage('id')}
