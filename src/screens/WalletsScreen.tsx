@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,9 +17,9 @@ import {
   EyeOff,
   Plus,
   PlusCircle,
-  X,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
+import { getWalletPalette, WALLET_PALETTES } from '../theme/walletColors';
 import { useResponsive } from '../theme/useResponsive';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
@@ -30,6 +29,7 @@ import { WalletTypeIcon } from '../components/CategoryIcon';
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KucingOren, PawWatermark } from '../components/KucingOren';
 import { FadeSlideIn, SpringPressable } from '../components/Motion';
+import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 
 interface WalletsScreenProps {
   openAddTrigger?: number;
@@ -87,18 +87,11 @@ export const WalletsScreen = React.memo(function WalletsScreen({
   const { totalBalance, allocations, recentTransfers } = useMemo(() => {
     const total = wallets.reduce((sum, w) => sum + w.balance, 0);
     const alloc = wallets.map((w) => {
-      const color =
-        w.accent === 'caramel'
-          ? Colors.caramel
-          : w.accent === 'sage'
-          ? Colors.sage
-          : w.accent === 'rose'
-          ? Colors.rose
-          : Colors.amber;
+      const palette = getWalletPalette(w.accent);
       return {
         id: w.id,
         name: w.name,
-        color,
+        color: palette.main,
         pct: total > 0 ? Math.round((w.balance / total) * 100) : 0,
       };
     });
@@ -273,22 +266,9 @@ export const WalletsScreen = React.memo(function WalletsScreen({
       <FadeSlideIn delay={130} offsetY={12}>
         <View style={styles.listGap}>
           {wallets.map((w) => {
-            const accentColor =
-              w.accent === 'caramel'
-                ? Colors.caramel
-                : w.accent === 'sage'
-                ? Colors.sage
-                : w.accent === 'rose'
-                ? Colors.rose
-                : Colors.amber;
-            const badgeBg =
-              w.accent === 'caramel'
-                ? Colors.caramelSoft
-                : w.accent === 'sage'
-                ? Colors.sageSoft
-                : w.accent === 'rose'
-                ? Colors.roseSoft
-                : Colors.amberSoft;
+            const palette = getWalletPalette(w.accent);
+            const accentColor = palette.main;
+            const badgeBg = palette.soft;
 
             const typeLabel = translate(
               lang,
@@ -454,197 +434,162 @@ export const WalletsScreen = React.memo(function WalletsScreen({
         </LiquidGlass>
       </FadeSlideIn>
 
-      {/* Add Wallet Modal */}
-      {addOpen && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setAddOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <LiquidGlass
-              tier="floating"
-              radius={28}
-              variant="strong"
-              style={styles.modalGlassWrap}
-              contentStyle={styles.modalSheet}
+      {/* Add Wallet Keyboard-Safe Sheet */}
+      <KeyboardModalSheet
+        visible={addOpen}
+        title={translate(lang, 'addWallet')}
+        onClose={() => setAddOpen(false)}
+      >
+        <Text style={styles.fieldLabel}>{translate(lang, 'walletName')}</Text>
+        <TextInput
+          value={wName}
+          onChangeText={setWName}
+          placeholder={translate(lang, 'walletNamePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+
+        <Text style={styles.fieldLabel}>{translate(lang, 'walletType')}</Text>
+        <View style={styles.pillRow}>
+          {(['bank', 'ewallet', 'cash'] as WalletType[]).map((t) => (
+            <Pressable
+              key={t}
+              onPress={() => setWType(t)}
+              style={[styles.choicePill, wType === t && styles.choicePillActive]}
             >
-              <View style={styles.modalHead}>
-                <Text style={styles.modalTitle}>{translate(lang, 'addWallet')}</Text>
-                <Pressable onPress={() => setAddOpen(false)}>
-                  <X size={20} color={Colors.textMuted} />
-                </Pressable>
-              </View>
-
-              <Text style={styles.fieldLabel}>{translate(lang, 'walletName')}</Text>
-              <TextInput
-                value={wName}
-                onChangeText={setWName}
-                placeholder={translate(lang, 'walletNamePlaceholder')}
-                placeholderTextColor={Colors.textMuted}
-                style={styles.input}
-              />
-
-              <Text style={styles.fieldLabel}>{translate(lang, 'walletType')}</Text>
-              <View style={styles.pillRow}>
-                {(['bank', 'ewallet', 'cash'] as WalletType[]).map((t) => (
-                  <Pressable
-                    key={t}
-                    onPress={() => setWType(t)}
-                    style={[styles.choicePill, wType === t && styles.choicePillActive]}
-                  >
-                    <Text style={[styles.choicePillText, wType === t && styles.choicePillTextActive]}>
-                      {translate(
-                        lang,
-                        t === 'bank' ? 'typeBank' : t === 'ewallet' ? 'typeEwallet' : 'typeCash'
-                      )}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.fieldLabel}>{translate(lang, 'initialBalance')}</Text>
-              <TextInput
-                value={wBalance}
-                onChangeText={setWBalance}
-                keyboardType="numeric"
-                placeholder="500000"
-                placeholderTextColor={Colors.textMuted}
-                style={styles.input}
-              />
-
-              <Text style={styles.fieldLabel}>
-                {lang === 'id' ? 'No. Rekening / Catatan (Opsional)' : 'Account / Label (Optional)'}
+              <Text style={[styles.choicePillText, wType === t && styles.choicePillTextActive]}>
+                {translate(
+                  lang,
+                  t === 'bank' ? 'typeBank' : t === 'ewallet' ? 'typeEwallet' : 'typeCash'
+                )}
               </Text>
-              <TextInput
-                value={wSub}
-                onChangeText={setWSub}
-                placeholder={translate(lang, 'walletSubtitlePlaceholder')}
-                placeholderTextColor={Colors.textMuted}
-                style={styles.input}
-              />
+            </Pressable>
+          ))}
+        </View>
 
-              <View style={styles.accentRow}>
-                {(['caramel', 'sand', 'sage', 'rose'] as Wallet['accent'][]).map((acc) => {
-                  const bg =
-                    acc === 'caramel'
-                      ? Colors.caramel
-                      : acc === 'sage'
-                      ? Colors.sage
-                      : acc === 'rose'
-                      ? Colors.rose
-                      : Colors.amber;
-                  return (
-                    <Pressable
-                      key={acc}
-                      onPress={() => setWAccent(acc)}
-                      style={[
-                        styles.accentDot,
-                        { backgroundColor: bg },
-                        wAccent === acc && styles.accentDotActive,
-                      ]}
-                    />
-                  );
-                })}
-              </View>
+        <Text style={styles.fieldLabel}>{translate(lang, 'initialBalance')}</Text>
+        <TextInput
+          value={wBalance}
+          onChangeText={setWBalance}
+          keyboardType="numeric"
+          placeholder="500000"
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
 
-              <SpringPressable onPress={handleSaveWallet} style={styles.submitBtn}>
-                <Text style={styles.submitBtnText}>{translate(lang, 'saveWallet')}</Text>
-              </SpringPressable>
-            </LiquidGlass>
-          </View>
-        </Modal>
-      )}
+        <Text style={styles.fieldLabel}>
+          {lang === 'id' ? 'No. Rekening / Catatan (Opsional)' : 'Account / Label (Optional)'}
+        </Text>
+        <TextInput
+          value={wSub}
+          onChangeText={setWSub}
+          placeholder={translate(lang, 'walletSubtitlePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
 
-      {/* Transfer Modal */}
-      {transferOpen && (
-        <Modal
-          visible
-          transparent
-          animationType="slide"
-          onRequestClose={() => setTransferOpen(false)}
+        <Text style={styles.fieldLabel}>
+          {lang === 'id' ? 'Warna Dompet' : 'Pocket Color'}
+        </Text>
+        <View style={styles.accentRow}>
+          {WALLET_PALETTES.map((p) => {
+            const active = wAccent === p.id;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => setWAccent(p.id)}
+                style={[
+                  styles.colorChip,
+                  { backgroundColor: active ? p.soft : Colors.white, borderColor: active ? p.main : Colors.cardBorder },
+                ]}
+              >
+                <View style={[styles.accentDot, { backgroundColor: p.main }]} />
+                <Text style={[styles.colorChipText, active && { color: p.dark }]}>
+                  {lang === 'id' ? p.labelId : p.labelEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <SpringPressable onPress={handleSaveWallet} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'saveWallet')}</Text>
+        </SpringPressable>
+      </KeyboardModalSheet>
+
+      {/* Transfer Keyboard-Safe Sheet */}
+      <KeyboardModalSheet
+        visible={transferOpen}
+        title={translate(lang, 'transferBetween')}
+        onClose={() => setTransferOpen(false)}
+      >
+        <Text style={styles.fieldLabel}>{translate(lang, 'fromWallet')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pillRow}
         >
-          <View style={styles.modalBackdrop}>
-            <LiquidGlass
-              tier="floating"
-              radius={28}
-              variant="strong"
-              style={styles.modalGlassWrap}
-              contentStyle={styles.modalSheet}
+          {wallets.map((w) => (
+            <Pressable
+              key={w.id}
+              onPress={() => setFromId(w.id)}
+              style={[styles.choicePill, fromId === w.id && styles.choicePillActive]}
             >
-              <View style={styles.modalHead}>
-                <Text style={styles.modalTitle}>{translate(lang, 'transferBetween')}</Text>
-                <Pressable onPress={() => setTransferOpen(false)}>
-                  <X size={20} color={Colors.textMuted} />
-                </Pressable>
-              </View>
-
-              <Text style={styles.fieldLabel}>{translate(lang, 'fromWallet')}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pillRow}
+              <Text
+                style={[styles.choicePillText, fromId === w.id && styles.choicePillTextActive]}
               >
-                {wallets.map((w) => (
-                  <Pressable
-                    key={w.id}
-                    onPress={() => setFromId(w.id)}
-                    style={[styles.choicePill, fromId === w.id && styles.choicePillActive]}
-                  >
-                    <Text
-                      style={[styles.choicePillText, fromId === w.id && styles.choicePillTextActive]}
-                    >
-                      {w.name} ({formatIDR(w.balance, hidden)})
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+                {w.name} ({formatIDR(w.balance, hidden)})
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
 
-              <Text style={styles.fieldLabel}>{translate(lang, 'toWallet')}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pillRow}
+        <Text style={styles.fieldLabel}>{translate(lang, 'toWallet')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pillRow}
+        >
+          {wallets.map((w) => (
+            <Pressable
+              key={w.id}
+              onPress={() => setToId(w.id)}
+              style={[styles.choicePill, toId === w.id && styles.choicePillActive]}
+            >
+              <Text
+                style={[styles.choicePillText, toId === w.id && styles.choicePillTextActive]}
               >
-                {wallets.map((w) => (
-                  <Pressable
-                    key={w.id}
-                    onPress={() => setToId(w.id)}
-                    style={[styles.choicePill, toId === w.id && styles.choicePillActive]}
-                  >
-                    <Text
-                      style={[styles.choicePillText, toId === w.id && styles.choicePillTextActive]}
-                    >
-                      {w.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+                {w.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
 
-              <Text style={styles.fieldLabel}>{translate(lang, 'transferAmount')}</Text>
-              <TextInput
-                value={tfAmount}
-                onChangeText={setTfAmount}
-                keyboardType="numeric"
-                placeholder="100000"
-                placeholderTextColor={Colors.textMuted}
-                style={styles.input}
-              />
+        <Text style={styles.fieldLabel}>{translate(lang, 'transferAmount')}</Text>
+        <TextInput
+          value={tfAmount}
+          onChangeText={setTfAmount}
+          keyboardType="numeric"
+          placeholder="100000"
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
 
-              <Text style={styles.fieldLabel}>{translate(lang, 'transferNote')}</Text>
-              <TextInput
-                value={tfNote}
-                onChangeText={setTfNote}
-                placeholder="Top-up e-wallet"
-                placeholderTextColor={Colors.textMuted}
-                style={styles.input}
-              />
+        <Text style={styles.fieldLabel}>{translate(lang, 'transferNote')}</Text>
+        <TextInput
+          value={tfNote}
+          onChangeText={setTfNote}
+          placeholder="Top-up e-wallet"
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
 
-              {!!tfError && <Text style={styles.errorText}>{tfError}</Text>}
+        {!!tfError && <Text style={styles.errorText}>{tfError}</Text>}
 
-              <SpringPressable onPress={handleTransfer} style={styles.submitBtn}>
-                <Text style={styles.submitBtnText}>{translate(lang, 'transferCta')}</Text>
-              </SpringPressable>
-            </LiquidGlass>
-          </View>
-        </Modal>
-      )}
+        <SpringPressable onPress={handleTransfer} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'transferCta')}</Text>
+        </SpringPressable>
+      </KeyboardModalSheet>
     </ScrollView>
   );
 });
@@ -1042,19 +987,28 @@ const styles = StyleSheet.create({
   },
   accentRow: {
     flexDirection: 'row',
-    gap: 12,
-    marginTop: 16,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  colorChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: Radii.pill,
+    borderWidth: 1.4,
   },
   accentDot: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
   },
-  accentDotActive: {
-    borderColor: Colors.textPrimary,
-    transform: [{ scale: 1.1 }],
+  colorChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
   },
   errorText: {
     marginTop: 10,

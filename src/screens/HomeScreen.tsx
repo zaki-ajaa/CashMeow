@@ -28,6 +28,7 @@ import {
   Utensils,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
+import { getWalletPalette } from '../theme/walletColors';
 import { useResponsive } from '../theme/useResponsive';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
@@ -42,6 +43,7 @@ import { LiquidGlass } from '../components/LiquidGlass';
 import { KucingOren } from '../components/KucingOren';
 import { CategoryIcon, WalletTypeIcon } from '../components/CategoryIcon';
 import { FadeSlideIn, SpringPressable } from '../components/Motion';
+import { AllTransactionsModal } from '../components/AllTransactionsModal';
 import { getHomeOrenQuote, getReactionQuote } from '../data/orenQuotes';
 import { TabKey } from '../components/FloatingTabBar';
 
@@ -81,6 +83,7 @@ export const HomeScreen = React.memo(function HomeScreen({
   const [activePocketIdx, setActivePocketIdx] = useState(0);
   const [expandedPocketId, setExpandedPocketId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [allTxOpen, setAllTxOpen] = useState(false);
 
   const lang = settings.language;
   const hidden = settings.hideBalance;
@@ -250,23 +253,9 @@ export const HomeScreen = React.memo(function HomeScreen({
               .filter((t) => t.walletId === wallet.id || t.toWalletId === wallet.id)
               .slice(0, 3);
 
-            const accentColor =
-              wallet.accent === 'caramel'
-                ? Colors.caramel
-                : wallet.accent === 'sage'
-                ? Colors.sage
-                : wallet.accent === 'rose'
-                ? Colors.rose
-                : Colors.amber;
-
-            const accentBg =
-              wallet.accent === 'caramel'
-                ? Colors.caramelSoft
-                : wallet.accent === 'sage'
-                ? Colors.sageSoft
-                : wallet.accent === 'rose'
-                ? Colors.roseSoft
-                : Colors.amberSoft;
+            const palette = getWalletPalette(wallet.accent);
+            const accentColor = palette.main;
+            const accentBg = palette.soft;
 
             const typeLabel = translate(
               lang,
@@ -660,7 +649,7 @@ export const HomeScreen = React.memo(function HomeScreen({
           <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
             {translate(lang, 'recentTransactions')}
           </Text>
-          <Pressable onPress={() => onNavigate('analytics')}>
+          <Pressable onPress={() => setAllTxOpen(true)} hitSlop={8}>
             <Text style={styles.seeAllLink}>{translate(lang, 'seeAll')}</Text>
           </Pressable>
         </View>
@@ -738,6 +727,7 @@ export const HomeScreen = React.memo(function HomeScreen({
           onPress={() => onNavigate('analytics')}
         />
       </LiquidGlass>
+      <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
     </ScrollView>
   );
 });

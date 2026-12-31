@@ -13,13 +13,23 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type WalletAccent =
+  | 'caramel'
+  | 'sand'
+  | 'sage'
+  | 'sky'
+  | 'lavender'
+  | 'teal'
+  | 'rose'
+  | 'plum';
+
 export interface Wallet {
   id: string;
   name: string;
   subtitle: string;
   type: WalletType;
   balance: number;
-  accent: 'caramel' | 'sand' | 'sage' | 'rose';
+  accent: WalletAccent;
   isPrimary?: boolean;
 }
 

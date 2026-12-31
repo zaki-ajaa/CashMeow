@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -171,16 +173,21 @@ export function QuickEntryModal({
             />
           </View>
 
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={{
-              paddingHorizontal: gutter,
-              paddingTop: 4,
-              paddingBottom: safeBottom + 28,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'android' ? 12 : 0}
           >
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={{
+                paddingHorizontal: gutter,
+                paddingTop: 4,
+                paddingBottom: safeBottom + 32,
+              }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
             {/* Segmented Liquid Glass Type Tabs */}
             <LiquidGlass radius={Radii.pill} variant="default" style={{ marginBottom: 14 }} contentStyle={styles.typeBar}>
               {(['expense', 'income', 'transfer'] as TransactionType[]).map((t) => {
@@ -443,7 +450,8 @@ export function QuickEntryModal({
                 <Check size={18} color={Colors.white} />
               </LinearGradient>
             </Pressable>
-          </ScrollView>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </View>
     </Modal>

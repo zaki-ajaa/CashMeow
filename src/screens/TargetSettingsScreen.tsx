@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Modal,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,7 +20,6 @@ import {
   Receipt,
   Sparkles,
   Target,
-  X,
   Zap,
 } from 'lucide-react-native';
 import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
@@ -30,6 +30,7 @@ import { formatIDR, getMonthKey } from '../utils/format';
 import { Goal } from '../types/models';
 import { KucingOren } from '../components/KucingOren';
 import { LiquidGlass } from '../components/LiquidGlass';
+import { KeyboardModalSheet } from '../components/KeyboardModalSheet';
 
 interface TargetSettingsScreenProps {
   openDepositTrigger?: number;
@@ -124,15 +125,21 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={{
-        paddingHorizontal: gutter,
-        paddingTop: 10,
-        paddingBottom: bottomScrollPadding,
-      }}
-      showsVerticalScrollIndicator={false}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'android' ? 16 : 0}
     >
+      <ScrollView
+        style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingHorizontal: gutter,
+          paddingTop: 10,
+          paddingBottom: bottomScrollPadding + 24,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
       {/* Header */}
       <View style={styles.header}>
         <View style={{ flex: 1, paddingRight: 8 }}>
@@ -382,123 +389,108 @@ export const TargetSettingsScreen = React.memo(function TargetSettingsScreen({
         </Pressable>
       </LiquidGlass>
 
-      {/* Add Goal Modal */}
-      <Modal visible={addGoalOpen} transparent animationType="slide" onRequestClose={() => setAddGoalOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <LiquidGlass radius={28} variant="strong" style={styles.modalGlassWrap} contentStyle={styles.modalSheet}>
-            <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>{translate(lang, 'addGoal')}</Text>
-              <Pressable onPress={() => setAddGoalOpen(false)}>
-                <X size={20} color={Colors.textMuted} />
-              </Pressable>
-            </View>
-            <TextInput
-              value={goalTitle}
-              onChangeText={setGoalTitle}
-              placeholder={translate(lang, 'goalTitlePlaceholder')}
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={goalTarget}
-              onChangeText={setGoalTarget}
-              keyboardType="numeric"
-              placeholder={translate(lang, 'goalTargetLabel')}
-              placeholderTextColor={Colors.textMuted}
-              style={[styles.input, { marginTop: 10 }]}
-            />
-            <Pressable onPress={handleAddGoal} style={styles.submitBtn}>
-              <Text style={styles.submitBtnText}>{translate(lang, 'saveGoal')}</Text>
-            </Pressable>
-          </LiquidGlass>
-        </View>
-      </Modal>
+      {/* Add Goal Keyboard-Safe Sheet */}
+      <KeyboardModalSheet
+        visible={addGoalOpen}
+        title={translate(lang, 'addGoal')}
+        onClose={() => setAddGoalOpen(false)}
+      >
+        <TextInput
+          value={goalTitle}
+          onChangeText={setGoalTitle}
+          placeholder={translate(lang, 'goalTitlePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+        <TextInput
+          value={goalTarget}
+          onChangeText={setGoalTarget}
+          keyboardType="numeric"
+          placeholder={translate(lang, 'goalTargetLabel')}
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.input, { marginTop: 10 }]}
+        />
+        <Pressable onPress={handleAddGoal} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'saveGoal')}</Text>
+        </Pressable>
+      </KeyboardModalSheet>
 
-      {/* Deposit to Goal Modal */}
-      <Modal visible={!!depositGoal} transparent animationType="slide" onRequestClose={() => setDepositGoal(null)}>
-        <View style={styles.modalBackdrop}>
-          <LiquidGlass radius={28} variant="strong" style={styles.modalGlassWrap} contentStyle={styles.modalSheet}>
-            <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>
-                {translate(lang, 'depositToGoal', { title: depositGoal?.title ?? '' })}
+      {/* Deposit to Goal Keyboard-Safe Sheet */}
+      <KeyboardModalSheet
+        visible={!!depositGoal}
+        title={translate(lang, 'depositToGoal', { title: depositGoal?.title ?? '' })}
+        onClose={() => setDepositGoal(null)}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, marginBottom: 12 }}
+        >
+          {wallets.map((w) => (
+            <Pressable
+              key={w.id}
+              onPress={() => setDepositWalletId(w.id)}
+              style={[styles.walletChip, depositWalletId === w.id && styles.walletChipActive]}
+            >
+              <Text
+                style={[
+                  styles.walletChipText,
+                  depositWalletId === w.id && { color: Colors.white },
+                ]}
+              >
+                {w.name} ({formatIDR(w.balance, hidden)})
               </Text>
-              <Pressable onPress={() => setDepositGoal(null)}>
-                <X size={20} color={Colors.textMuted} />
-              </Pressable>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 12 }}>
-              {wallets.map((w) => (
-                <Pressable
-                  key={w.id}
-                  onPress={() => setDepositWalletId(w.id)}
-                  style={[styles.walletChip, depositWalletId === w.id && styles.walletChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.walletChipText,
-                      depositWalletId === w.id && { color: Colors.white },
-                    ]}
-                  >
-                    {w.name} ({formatIDR(w.balance, hidden)})
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <TextInput
-              value={depositAmount}
-              onChangeText={setDepositAmount}
-              keyboardType="numeric"
-              placeholder="250000"
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
-            />
-            <Pressable onPress={handleDeposit} style={styles.submitBtn}>
-              <Text style={styles.submitBtnText}>{translate(lang, 'depositCta')}</Text>
             </Pressable>
-          </LiquidGlass>
-        </View>
-      </Modal>
+          ))}
+        </ScrollView>
+        <TextInput
+          value={depositAmount}
+          onChangeText={setDepositAmount}
+          keyboardType="numeric"
+          placeholder="250000"
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+        <Pressable onPress={handleDeposit} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'depositCta')}</Text>
+        </Pressable>
+      </KeyboardModalSheet>
 
-      {/* Add Bill Modal */}
-      <Modal visible={addBillOpen} transparent animationType="slide" onRequestClose={() => setAddBillOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <LiquidGlass radius={28} variant="strong" style={styles.modalGlassWrap} contentStyle={styles.modalSheet}>
-            <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>{translate(lang, 'addBill')}</Text>
-              <Pressable onPress={() => setAddBillOpen(false)}>
-                <X size={20} color={Colors.textMuted} />
-              </Pressable>
-            </View>
-            <TextInput
-              value={billTitle}
-              onChangeText={setBillTitle}
-              placeholder={translate(lang, 'billTitlePlaceholder')}
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={billAmount}
-              onChangeText={setBillAmount}
-              keyboardType="numeric"
-              placeholder="350000"
-              placeholderTextColor={Colors.textMuted}
-              style={[styles.input, { marginTop: 10 }]}
-            />
-            <TextInput
-              value={billDueDay}
-              onChangeText={setBillDueDay}
-              keyboardType="numeric"
-              placeholder={translate(lang, 'billDueDayLabel')}
-              placeholderTextColor={Colors.textMuted}
-              style={[styles.input, { marginTop: 10 }]}
-            />
-            <Pressable onPress={handleAddBill} style={styles.submitBtn}>
-              <Text style={styles.submitBtnText}>{translate(lang, 'saveBill')}</Text>
-            </Pressable>
-          </LiquidGlass>
-        </View>
-      </Modal>
-    </ScrollView>
+      {/* Add Bill Keyboard-Safe Sheet */}
+      <KeyboardModalSheet
+        visible={addBillOpen}
+        title={translate(lang, 'addBill')}
+        onClose={() => setAddBillOpen(false)}
+      >
+        <TextInput
+          value={billTitle}
+          onChangeText={setBillTitle}
+          placeholder={translate(lang, 'billTitlePlaceholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+        />
+        <TextInput
+          value={billAmount}
+          onChangeText={setBillAmount}
+          keyboardType="numeric"
+          placeholder="350000"
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.input, { marginTop: 10 }]}
+        />
+        <TextInput
+          value={billDueDay}
+          onChangeText={setBillDueDay}
+          keyboardType="numeric"
+          placeholder={translate(lang, 'billDueDayLabel')}
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.input, { marginTop: 10 }]}
+        />
+        <Pressable onPress={handleAddBill} style={styles.submitBtn}>
+          <Text style={styles.submitBtnText}>{translate(lang, 'saveBill')}</Text>
+        </Pressable>
+      </KeyboardModalSheet>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 });
 

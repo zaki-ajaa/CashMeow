@@ -5,6 +5,7 @@ import { parseMagicInput } from '../utils/magicParser';
 import { formatCompactIDR, formatIDR } from '../utils/format';
 import { computeOrenMood, getHomeOrenQuote, getOrbMenuQuote } from '../data/orenQuotes';
 import { DEFAULT_CATEGORIES, createDemoSnapshot } from '../data/seedData';
+import { WALLET_PALETTES, getWalletPalette } from '../theme/walletColors';
 
 const demo = createDemoSnapshot('Raka', 'raka@cashmeow.app');
 
@@ -72,4 +73,10 @@ test('Kucing Oren mood & bilingual quotes react to budget usage', () => {
   const orbEn = getOrbMenuQuote(68, 'en');
   assert.equal(orbEn.mood, 'wink');
   assert.ok(orbEn.text.includes('68%'));
+});
+
+test('Wallet color palette provides 8 distinct color options', () => {
+  assert.equal(WALLET_PALETTES.length, 8);
+  assert.equal(getWalletPalette('sky').main, '#3D8CE0');
+  assert.equal(getWalletPalette('lavender').main, '#8565E6');
 });

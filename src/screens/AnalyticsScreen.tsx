@@ -23,8 +23,9 @@ import {
 import { LiquidGlass } from '../components/LiquidGlass';
 import { KucingOren } from '../components/KucingOren';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { AllTransactionsModal } from '../components/AllTransactionsModal';
 import { getAnalyticsPeakQuote } from '../data/orenQuotes';
-import { exportReportCsvWebOrPreview, exportReportPdf } from '../utils/exportReport';
+import { exportReportCsv, exportReportPdf } from '../utils/exportReport';
 
 export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
   const { gutter, barWidth, catCardWidth, bottomScrollPadding, scaleFont } = useResponsive();
@@ -42,6 +43,7 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
+  const [allTxOpen, setAllTxOpen] = useState(false);
 
   const lang = settings.language;
   const hidden = settings.hideBalance;
@@ -118,15 +120,29 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
   );
 
   const handleExportPdf = async () => {
-    await exportReportPdf(user?.name ?? 'CashMeow', transactions, wallets, categories, lang);
-    setExportStatus(translate(lang, 'exportSuccess'));
-    triggerOrenNote(translate(lang, 'exportSuccess'), 'sultan');
+    try {
+      const fileName = await exportReportPdf(
+        user?.name ?? 'CashMeow',
+        transactions,
+        wallets,
+        categories,
+        lang
+      );
+      setExportStatus(`✓ ${fileName}`);
+      triggerOrenNote(translate(lang, 'exportSuccess'), 'sultan');
+    } catch {
+      setExportStatus(lang === 'id' ? 'Gagal export PDF' : 'Failed to export PDF');
+    }
   };
 
-  const handleExportCsv = () => {
-    exportReportCsvWebOrPreview(transactions, wallets, categories, lang);
-    setExportStatus(translate(lang, 'exportCopied'));
-    triggerOrenNote(translate(lang, 'exportCopied'), 'wink');
+  const handleExportCsv = async () => {
+    try {
+      const fileName = await exportReportCsv(transactions, wallets, categories, lang);
+      setExportStatus(`✓ ${fileName}`);
+      triggerOrenNote(translate(lang, 'exportCopied'), 'wink');
+    } catch {
+      setExportStatus(lang === 'id' ? 'Gagal export CSV' : 'Failed to export CSV');
+    }
   };
 
   return (
@@ -380,6 +396,9 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
         <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
           {translate(lang, 'recentTransactions')}
         </Text>
+        <Pressable onPress={() => setAllTxOpen(true)} hitSlop={8}>
+          <Text style={styles.seeAll}>{translate(lang, 'seeAll')}</Text>
+        </Pressable>
       </View>
 
       <LiquidGlass radius={Radii.lg} variant="card" contentStyle={styles.txListCard}>
@@ -439,32 +458,36 @@ export const AnalyticsScreen = React.memo(function AnalyticsScreen() {
       </LiquidGlass>
 
       {/* Export Modal */}
-      <Modal
-        visible={exportOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setExportOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <LiquidGlass radius={26} variant="strong" style={styles.exportModal} contentStyle={{ padding: 20 }}>
-            <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>{translate(lang, 'exportModalTitle')}</Text>
-              <Pressable onPress={() => setExportOpen(false)}>
-                <X size={20} color={Colors.textMuted} />
+      {exportOpen && (
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setExportOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <LiquidGlass tier="floating" radius={26} variant="strong" style={styles.exportModal} contentStyle={{ padding: 20 }}>
+              <View style={styles.modalHead}>
+                <Text style={styles.modalTitle}>{translate(lang, 'exportModalTitle')}</Text>
+                <Pressable onPress={() => setExportOpen(false)}>
+                  <X size={20} color={Colors.textMuted} />
+                </Pressable>
+              </View>
+              <Pressable onPress={() => void handleExportPdf()} style={styles.exportOptionBtn}>
+                <FileText size={20} color={Colors.caramelText} />
+                <Text style={styles.exportOptionText}>{translate(lang, 'exportPdfBtn')}</Text>
               </Pressable>
-            </View>
-            <Pressable onPress={() => void handleExportPdf()} style={styles.exportOptionBtn}>
-              <FileText size={20} color={Colors.caramelText} />
-              <Text style={styles.exportOptionText}>{translate(lang, 'exportPdfBtn')}</Text>
-            </Pressable>
-            <Pressable onPress={handleExportCsv} style={styles.exportOptionBtn}>
-              <FileSpreadsheet size={20} color={Colors.sageText} />
-              <Text style={styles.exportOptionText}>{translate(lang, 'exportCsvBtn')}</Text>
-            </Pressable>
-            {!!exportStatus && <Text style={styles.exportStatus}>{exportStatus}</Text>}
-          </LiquidGlass>
-        </View>
-      </Modal>
+              <Pressable onPress={() => void handleExportCsv()} style={styles.exportOptionBtn}>
+                <FileSpreadsheet size={20} color={Colors.sageText} />
+                <Text style={styles.exportOptionText}>{translate(lang, 'exportCsvBtn')}</Text>
+              </Pressable>
+              {!!exportStatus && <Text style={styles.exportStatus}>{exportStatus}</Text>}
+            </LiquidGlass>
+          </View>
+        </Modal>
+      )}
+
+      <AllTransactionsModal visible={allTxOpen} onClose={() => setAllTxOpen(false)} />
     </ScrollView>
   );
 });
