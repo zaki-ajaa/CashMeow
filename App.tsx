@@ -15,6 +15,7 @@ import { useCashMeowStore } from './src/store/useCashMeowStore';
 import { FloatingTabBar, TAB_ORDER, TabKey } from './src/components/FloatingTabBar';
 import { AmbientBackdrop } from './src/components/AmbientBackdrop';
 import { BolaOren } from './src/components/BolaOren';
+import { SplashIntro } from './src/components/SplashIntro';
 import { LocalAuthScreen, PinLockModal } from './src/components/AuthAndPin';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { WalletsScreen } from './src/screens/WalletsScreen';
@@ -56,6 +57,7 @@ function CashMeowAppShell() {
   });
 
   const [quickEntryOpen, setQuickEntryOpen] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const [quickEntryCategory, setQuickEntryCategory] = useState<string | undefined>(undefined);
   const [quickEntryMagicFocus, setQuickEntryMagicFocus] = useState(false);
   const [pinSetupOpen, setPinSetupOpen] = useState(false);
@@ -219,6 +221,7 @@ function CashMeowAppShell() {
                 <WalletsScreen
                   openAddTrigger={addWalletTrigger}
                   openTransferTrigger={transferTrigger}
+                  onQuickLog={openQuickAddBlank}
                 />
               </View>
             )}
@@ -276,6 +279,11 @@ function CashMeowAppShell() {
                 setPinSetupOpen(false);
               }}
             />
+          )}
+
+          {/* Apple-style First-Open Splash Animation */}
+          {showSplash && (
+            <SplashIntro lang={language} onFinish={() => setShowSplash(false)} />
           )}
         </View>
       </View>

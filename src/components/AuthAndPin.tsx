@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import { Delete, Fingerprint, ShieldCheck } from 'lucide-react-native';
 import { Colors, Radii } from '../theme/tokens';
 import { KucingOren } from './KucingOren';
 import { LiquidGlass } from './LiquidGlass';
+import { FadeSlideIn, SpringPressable } from './Motion';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
 
@@ -47,51 +49,53 @@ export function LocalAuthScreen() {
           </View>
         </View>
 
-        <View style={styles.heroCenter}>
+        <FadeSlideIn delay={40} offsetY={16} style={styles.heroCenter}>
           <LiquidGlass radius={52} variant="orb" contentStyle={styles.heroOrb}>
-            <KucingOren mood="wink" size={76} />
+            <KucingOren mood="wink" size={78} />
           </LiquidGlass>
           <Text style={styles.heroTitle}>{translate(lang, 'authWelcome')}</Text>
           <Text style={styles.heroSubtitle}>{translate(lang, 'authSubtitle')}</Text>
-        </View>
+        </FadeSlideIn>
 
-        <LiquidGlass radius={Radii.lg} variant="strong" contentStyle={styles.authCard}>
-          <Text style={styles.inputLabel}>{translate(lang, 'authNameLabel')}</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder={translate(lang, 'authNamePlaceholder')}
-            placeholderTextColor={Colors.textMuted}
-            style={styles.input}
-          />
+        <FadeSlideIn delay={120} offsetY={20}>
+          <LiquidGlass radius={Radii.lg} variant="strong" contentStyle={styles.authCard}>
+            <Text style={styles.inputLabel}>{translate(lang, 'authNameLabel')}</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder={translate(lang, 'authNamePlaceholder')}
+              placeholderTextColor={Colors.textMuted}
+              style={styles.input}
+            />
 
-          <Text style={[styles.inputLabel, { marginTop: 14 }]}>
-            {translate(lang, 'authEmailLabel')}
-          </Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder={translate(lang, 'authEmailPlaceholder')}
-            placeholderTextColor={Colors.textMuted}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            style={styles.input}
-          />
+            <Text style={[styles.inputLabel, { marginTop: 14 }]}>
+              {translate(lang, 'authEmailLabel')}
+            </Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder={translate(lang, 'authEmailPlaceholder')}
+              placeholderTextColor={Colors.textMuted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={styles.input}
+            />
 
-          <Pressable
-            onPress={() => void signInLocal(name || 'Raka', email, false)}
-            style={styles.primaryBtn}
-          >
-            <Text style={styles.primaryBtnText}>{translate(lang, 'authStartCta')}</Text>
-          </Pressable>
+            <SpringPressable
+              onPress={() => void signInLocal(name || 'Raka', email, false)}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>{translate(lang, 'authStartCta')}</Text>
+            </SpringPressable>
 
-          <Pressable
-            onPress={() => void signInLocal(name || 'Raka', email, true)}
-            style={styles.secondaryBtn}
-          >
-            <Text style={styles.secondaryBtnText}>{translate(lang, 'authDemoCta')}</Text>
-          </Pressable>
-        </LiquidGlass>
+            <SpringPressable
+              onPress={() => void signInLocal(name || 'Raka', email, true)}
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>{translate(lang, 'authDemoCta')}</Text>
+            </SpringPressable>
+          </LiquidGlass>
+        </FadeSlideIn>
 
         <View style={styles.localBadge}>
           <ShieldCheck size={15} color={Colors.sageText} />
@@ -121,6 +125,17 @@ export function PinLockModal({
 
   const [digits, setDigits] = useState('');
   const [error, setError] = useState('');
+  const shakeX = useRef(new Animated.Value(0)).current;
+
+  const triggerShake = () => {
+    Animated.sequence([
+      Animated.timing(shakeX, { toValue: 10, duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeX, { toValue: -10, duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeX, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeX, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.spring(shakeX, { toValue: 0, stiffness: 360, damping: 18, useNativeDriver: true }),
+    ]).start();
+  };
 
   const handleDigit = (d: string) => {
     if (digits.length >= 4) return;
@@ -139,6 +154,7 @@ export function PinLockModal({
           onClose?.();
         } else {
           setError(translate(lang, 'pinWrong'));
+          triggerShake();
           setTimeout(() => setDigits(''), 350);
         }
       }
@@ -174,14 +190,14 @@ export function PinLockModal({
           </Text>
           <Text style={styles.pinSubtitle}>{translate(lang, 'pinSubtitle')}</Text>
 
-          <View style={styles.dotRow}>
+          <Animated.View style={[styles.dotRow, { transform: [{ translateX: shakeX }] }]}>
             {[0, 1, 2, 3].map((idx) => (
               <View
                 key={idx}
                 style={[styles.dot, idx < digits.length && styles.dotFilled]}
               />
             ))}
-          </View>
+          </Animated.View>
 
           {!!error && <Text style={styles.pinError}>{error}</Text>}
 

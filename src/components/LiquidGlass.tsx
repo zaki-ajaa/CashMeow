@@ -83,7 +83,10 @@ export const LiquidGlass = React.memo(function LiquidGlass({
           {
             borderRadius: radius,
             backgroundColor: fillColor,
-            borderColor: 'rgba(255, 255, 255, 0.86)',
+            borderColor:
+              tier === 'floating'
+                ? 'rgba(255, 255, 255, 0.94)'
+                : Colors.cardBorder,
             borderTopColor: 'rgba(255, 255, 255, 0.98)',
           },
           webStyle,

@@ -1,20 +1,25 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, G } from 'react-native-svg';
 import {
+  ArrowDownLeft,
   ArrowLeftRight,
+  ArrowUpRight,
   BarChart3,
   Bell,
   Bike,
+  ChevronDown,
+  ChevronUp,
   Coffee,
-  CreditCard,
   Eye,
   EyeOff,
   Plus,
@@ -26,9 +31,17 @@ import { Colors, Radii, TabularNumStyle } from '../theme/tokens';
 import { useResponsive } from '../theme/useResponsive';
 import { useCashMeowStore } from '../store/useCashMeowStore';
 import { translate } from '../i18n/translations';
-import { formatCompactIDR, formatIDR, getMonthKey } from '../utils/format';
+import {
+  formatCompactIDR,
+  formatIDR,
+  formatRelativeDate,
+  formatSignedIDR,
+  getMonthKey,
+} from '../utils/format';
 import { LiquidGlass } from '../components/LiquidGlass';
-import { KucingOren, PawWatermark } from '../components/KucingOren';
+import { KucingOren } from '../components/KucingOren';
+import { CategoryIcon, WalletTypeIcon } from '../components/CategoryIcon';
+import { FadeSlideIn, SpringPressable } from '../components/Motion';
 import { getHomeOrenQuote, getReactionQuote } from '../data/orenQuotes';
 import { TabKey } from '../components/FloatingTabBar';
 
@@ -46,9 +59,8 @@ export const HomeScreen = React.memo(function HomeScreen({
   onOpenAddWallet,
 }: HomeScreenProps) {
   const {
+    contentWidth,
     gutter,
-    walletCardWidth,
-    walletCardHeight,
     donutSize,
     quickCircleSize,
     bottomScrollPadding,
@@ -66,15 +78,30 @@ export const HomeScreen = React.memo(function HomeScreen({
   const triggerOrenNote = useCashMeowStore((s) => s.triggerOrenNote);
   const markBillPaid = useCashMeowStore((s) => s.markBillPaid);
 
+  const [activePocketIdx, setActivePocketIdx] = useState(0);
+  const [expandedPocketId, setExpandedPocketId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
   const lang = settings.language;
   const hidden = settings.hideBalance;
   const currentMonth = getMonthKey();
 
-  const { monthSpending, remainingBudget, remainingPct, usedPct, breakdown } = useMemo(() => {
-    const monthlyExpenses = transactions.filter(
-      (t) => t.type === 'expense' && getMonthKey(new Date(t.date)) === currentMonth
-    );
+  const fullCardWidth = contentWidth - gutter * 2;
+  const snapStride = fullCardWidth + 12;
+
+  const {
+    monthSpending,
+    monthIncome,
+    remainingBudget,
+    remainingPct,
+    usedPct,
+    breakdown,
+    latestTransactions,
+  } = useMemo(() => {
+    const monthlyTx = transactions.filter((t) => getMonthKey(new Date(t.date)) === currentMonth);
+    const monthlyExpenses = monthlyTx.filter((t) => t.type === 'expense');
     const spend = monthlyExpenses.reduce((sum, t) => sum + t.amount, 0);
+    const inc = monthlyTx.filter((t) => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
     const totalBudget = Math.max(1, settings.monthlyBudgetTotal);
     const used = Math.round((spend / totalBudget) * 100);
     const rem = totalBudget - spend;
@@ -105,7 +132,7 @@ export const HomeScreen = React.memo(function HomeScreen({
       top3.push({
         catId: 'other',
         label: translate(lang, 'categoryOther'),
-        color: Colors.sand,
+        color: Colors.amber,
         amount: restAmount,
         pct: spend > 0 ? Math.max(1, 100 - top3.reduce((s, r) => s + r.pct, 0)) : 0,
       });
@@ -113,10 +140,12 @@ export const HomeScreen = React.memo(function HomeScreen({
 
     return {
       monthSpending: spend,
+      monthIncome: inc,
       remainingBudget: rem,
       remainingPct: remPct,
       usedPct: used,
       breakdown: top3,
+      latestTransactions: transactions.slice(0, 3),
     };
   }, [transactions, settings.monthlyBudgetTotal, currentMonth, categories, lang]);
 
@@ -128,6 +157,22 @@ export const HomeScreen = React.memo(function HomeScreen({
     triggerOrenNote(poke.text, poke.mood);
   };
 
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+      triggerOrenNote(translate(lang, 'refreshedNote'), 'wink');
+    }, 520);
+  };
+
+  const handlePocketScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const idx = Math.round(x / Math.max(1, snapStride));
+    if (idx !== activePocketIdx && idx >= 0 && idx < wallets.length) {
+      setActivePocketIdx(idx);
+    }
+  };
+
   return (
     <ScrollView
       style={styles.scroll}
@@ -137,315 +182,535 @@ export const HomeScreen = React.memo(function HomeScreen({
         paddingBottom: bottomScrollPadding,
       }}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor={Colors.caramel}
+          colors={[Colors.caramel]}
+        />
+      }
     >
       {/* Top Header */}
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={[styles.helloLabel, { fontSize: scaleFont(13) }]}>
-            {translate(lang, 'hello')}
+      <FadeSlideIn delay={0} offsetY={10}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={[styles.helloLabel, { fontSize: scaleFont(13) }]}>
+              {translate(lang, 'hello')}
+            </Text>
+            <Text style={[styles.userName, { fontSize: scaleFont(25) }]} numberOfLines={1}>
+              {user?.name ?? 'Raka'}!
+            </Text>
+          </View>
+          <View style={styles.headerActions}>
+            <SpringPressable onPress={onOpenAddWallet} accessibilityLabel="Add pocket">
+              <LiquidGlass radius={Radii.pill} variant="caramel" contentStyle={styles.addHeaderPill}>
+                <Plus size={14} color={Colors.caramelDark} strokeWidth={2.6} />
+                <Text style={styles.addHeaderPillText}>{translate(lang, 'add')}</Text>
+              </LiquidGlass>
+            </SpringPressable>
+            <SpringPressable onPress={() => onNavigate('target')} accessibilityLabel="Reminders">
+              <LiquidGlass radius={21} variant="orb" contentStyle={styles.glassIconBtn}>
+                <Bell size={17} color={Colors.textPrimary} />
+                {unpaidBill && <View style={styles.notifDot} />}
+              </LiquidGlass>
+            </SpringPressable>
+            <SpringPressable onPress={handlePokeCat} accessibilityLabel="Kucing Oren">
+              <View style={styles.avatarRing}>
+                <KucingOren mood={homeOren.mood} size={38} />
+              </View>
+            </SpringPressable>
+          </View>
+        </View>
+      </FadeSlideIn>
+
+      {/* Full-Width 1-Pocket-Per-Card Carousel (Inspired by Main Pocket reference) */}
+      <FadeSlideIn delay={50} offsetY={12}>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
+            {translate(lang, 'yourWallets')}
           </Text>
-          <Text style={[styles.userName, { fontSize: scaleFont(24) }]} numberOfLines={1}>
-            {user?.name ?? 'Raka'}!
+          <Text style={styles.pocketCountPill}>
+            {translate(lang, 'pocketsCount', { count: wallets.length })}
           </Text>
         </View>
-        <View style={styles.headerActions}>
-          <Pressable onPress={toggleHideBalance} accessibilityLabel="Toggle balance visibility">
-            <LiquidGlass radius={21} variant="orb" contentStyle={styles.glassIconBtn}>
-              {hidden ? (
-                <EyeOff size={17} color={Colors.textPrimary} />
-              ) : (
-                <Eye size={17} color={Colors.textPrimary} />
-              )}
-            </LiquidGlass>
-          </Pressable>
-          <Pressable onPress={() => onNavigate('target')} accessibilityLabel="Reminders">
-            <LiquidGlass radius={21} variant="orb" contentStyle={styles.glassIconBtn}>
-              <Bell size={17} color={Colors.textPrimary} />
-              {unpaidBill && <View style={styles.notifDot} />}
-            </LiquidGlass>
-          </Pressable>
-          <Pressable onPress={handlePokeCat} accessibilityLabel="Kucing Oren">
-            <LiquidGlass radius={22} variant="caramel" contentStyle={styles.avatarRing}>
-              <KucingOren mood={homeOren.mood} size={36} />
-            </LiquidGlass>
-          </Pressable>
-        </View>
-      </View>
 
-      {/* Wallets Section + Adaptive Horizontal Carousel */}
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { fontSize: scaleFont(16.5) }]}>
-          {translate(lang, 'yourWallets')}
-        </Text>
-        <Pressable onPress={onOpenAddWallet}>
-          <LiquidGlass radius={Radii.pill} variant="orb" contentStyle={styles.addPill}>
-            <Plus size={14} color={Colors.textPrimary} />
-            <Text style={styles.addPillText}>{translate(lang, 'add')}</Text>
-          </LiquidGlass>
-        </Pressable>
-      </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={snapStride}
+          decelerationRate="fast"
+          onMomentumScrollEnd={handlePocketScroll}
+          onScrollEndDrag={handlePocketScroll}
+          contentContainerStyle={{ gap: 12, paddingVertical: 2 }}
+        >
+          {wallets.map((wallet) => {
+            const isExpanded = expandedPocketId === wallet.id;
+            const pocketTx = transactions
+              .filter((t) => t.walletId === wallet.id || t.toWalletId === wallet.id)
+              .slice(0, 3);
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.walletCarousel}
-      >
-        {wallets.map((wallet) => {
-          const gradientColors: readonly [string, string] =
-            wallet.accent === 'caramel'
-              ? ['#E2A572', '#C57441']
-              : wallet.accent === 'sage'
-              ? ['#8BC2A8', '#68A286']
-              : wallet.accent === 'rose'
-              ? ['#E6A69D', '#CF8075']
-              : ['#F1D6BA', '#DFB68E'];
-          const isDarkText = wallet.accent === 'sand';
-          const textColor = isDarkText ? Colors.textPrimary : Colors.white;
-          const subColor = isDarkText ? Colors.textSecondary : 'rgba(255,255,255,0.88)';
+            const accentColor =
+              wallet.accent === 'caramel'
+                ? Colors.caramel
+                : wallet.accent === 'sage'
+                ? Colors.sage
+                : wallet.accent === 'rose'
+                ? Colors.rose
+                : Colors.amber;
 
-          return (
-            <Pressable
-              key={wallet.id}
-              onPress={() => onNavigate('wallets')}
-              style={({ pressed }) => [
-                styles.walletCardOuter,
-                { width: walletCardWidth },
-                pressed && { transform: [{ scale: 0.98 }] },
-              ]}
-            >
-              <LinearGradient
-                colors={gradientColors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.walletCard, { height: walletCardHeight }]}
+            const accentBg =
+              wallet.accent === 'caramel'
+                ? Colors.caramelSoft
+                : wallet.accent === 'sage'
+                ? Colors.sageSoft
+                : wallet.accent === 'rose'
+                ? Colors.roseSoft
+                : Colors.amberSoft;
+
+            const typeLabel = translate(
+              lang,
+              wallet.type === 'bank'
+                ? 'typeBank'
+                : wallet.type === 'ewallet'
+                ? 'typeEwallet'
+                : 'typeCash'
+            );
+            const cleanSub =
+              wallet.subtitle.toLowerCase() === typeLabel.toLowerCase()
+                ? typeLabel
+                : `${wallet.subtitle}`;
+
+            return (
+              <View
+                key={wallet.id}
+                style={[styles.pocketCard, { width: fullCardWidth, borderTopColor: accentColor }]}
               >
-                {/* Glassy top highlight sheen on wallet card */}
-                <LinearGradient
-                  colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0)']}
-                  start={{ x: 0.2, y: 0 }}
-                  end={{ x: 0.5, y: 0.65 }}
-                  style={StyleSheet.absoluteFill}
-                  pointerEvents="none"
-                />
-
-                {/* Paw watermarks */}
-                <View style={styles.pawTopRight} pointerEvents="none">
-                  <PawWatermark
-                    size={34}
-                    color={isDarkText ? 'rgba(58,50,44,0.08)' : 'rgba(255,255,255,0.20)'}
-                  />
-                </View>
-                <View style={styles.pawMidRight} pointerEvents="none">
-                  <PawWatermark
-                    size={24}
-                    color={isDarkText ? 'rgba(58,50,44,0.07)' : 'rgba(255,255,255,0.14)'}
-                  />
-                </View>
-
-                <View style={styles.walletTopRow}>
-                  <View
-                    style={[
-                      styles.walletNameBadge,
-                      {
-                        backgroundColor: isDarkText
-                          ? 'rgba(255,255,255,0.58)'
-                          : 'rgba(255,255,255,0.24)',
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.walletNameText, { color: textColor }]} numberOfLines={1}>
-                      {wallet.name} {wallet.subtitle}
-                    </Text>
+                {/* Top Pocket Row: Icon + Name/Sub on left, Bold Balance + Eye on right */}
+                <View style={styles.pocketTopRow}>
+                  <View style={styles.pocketIdentity}>
+                    <View
+                      style={[
+                        styles.pocketBadgeIcon,
+                        { backgroundColor: accentBg, borderColor: accentColor },
+                      ]}
+                    >
+                      <WalletTypeIcon type={wallet.type} color={accentColor} size={22} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pocketName} numberOfLines={1}>
+                        {wallet.name}
+                      </Text>
+                      <Text style={styles.pocketSub} numberOfLines={1}>
+                        {cleanSub}
+                      </Text>
+                    </View>
                   </View>
-                </View>
 
-                <View style={styles.walletBottomRow}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
+                  <View style={styles.pocketBalRight}>
                     <Text
                       style={[
-                        styles.walletBalance,
+                        styles.pocketBalText,
                         TabularNumStyle,
-                        { color: textColor, fontSize: scaleFont(22) },
+                        { fontSize: scaleFont(19) },
                       ]}
                       numberOfLines={1}
-                      adjustsFontSizeToFit
                     >
                       {formatIDR(wallet.balance, hidden)}
                     </Text>
-                    <Text style={[styles.walletSubLabel, { color: subColor }]}>
-                      {wallet.isPrimary ? translate(lang, 'primaryBalance') : wallet.subtitle}
-                    </Text>
+                    <Pressable
+                      onPress={toggleHideBalance}
+                      hitSlop={10}
+                      style={styles.pocketEyeBtn}
+                      accessibilityLabel="Toggle balance visibility"
+                    >
+                      {hidden ? (
+                        <EyeOff size={18} color={Colors.textPrimary} />
+                      ) : (
+                        <Eye size={18} color={Colors.textPrimary} />
+                      )}
+                    </Pressable>
                   </View>
-                  <CreditCard size={22} color={subColor} />
                 </View>
-              </LinearGradient>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
 
-      {/* Monthly Budget Left — Liquid Glass Card */}
-      <LiquidGlass radius={Radii.lg} variant="card" contentStyle={styles.glassCardPad}>
-        <View style={styles.budgetTopRow}>
-          <Text style={[styles.cardTitle, { fontSize: scaleFont(15) }]}>
-            {translate(lang, 'monthlyBudgetLeft')}
-          </Text>
-          <Text
-            style={[
-              styles.budgetPct,
-              TabularNumStyle,
-              usedPct >= 90 && { color: Colors.roseText },
-            ]}
+                {/* Full-Width Expandable "Recent Activity ⌄" Button */}
+                <SpringPressable
+                  scaleTo={0.98}
+                  onPress={() =>
+                    setExpandedPocketId((prev) => (prev === wallet.id ? null : wallet.id))
+                  }
+                  style={[
+                    styles.recentActivityBtn,
+                    isExpanded && { backgroundColor: Colors.cardSoft, borderColor: accentColor },
+                  ]}
+                >
+                  <Text style={styles.recentActivityText}>
+                    {translate(lang, isExpanded ? 'hideActivity' : 'recentActivity')}
+                  </Text>
+                  {isExpanded ? (
+                    <ChevronUp size={16} color={Colors.textSecondary} />
+                  ) : (
+                    <ChevronDown size={16} color={Colors.textSecondary} />
+                  )}
+                </SpringPressable>
+
+                {/* Expanded Pocket Transactions */}
+                {isExpanded && (
+                  <View style={styles.pocketActivityList}>
+                    {pocketTx.length === 0 ? (
+                      <Text style={styles.pocketEmptyText}>
+                        {translate(lang, 'noPocketActivity')}
+                      </Text>
+                    ) : (
+                      pocketTx.map((tx, idx) => {
+                        const cat = categories.find((c) => c.id === tx.categoryId);
+                        const amtColor =
+                          tx.type === 'income'
+                            ? Colors.sageText
+                            : tx.type === 'expense'
+                            ? Colors.roseText
+                            : Colors.textSecondary;
+                        return (
+                          <View
+                            key={tx.id}
+                            style={[styles.pocketTxRow, idx > 0 && styles.pocketTxDivider]}
+                          >
+                            <View
+                              style={[
+                                styles.pocketTxDot,
+                                { backgroundColor: cat?.color ?? accentColor },
+                              ]}
+                            />
+                            <Text style={styles.pocketTxTitle} numberOfLines={1}>
+                              {tx.title}
+                            </Text>
+                            <Text style={[styles.pocketTxAmt, TabularNumStyle, { color: amtColor }]}>
+                              {formatSignedIDR(tx.amount, tx.type, hidden)}
+                            </Text>
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+
+        {/* Page Indicator Dots (like reference) */}
+        <View style={styles.dotsRow}>
+          {wallets.map((w, idx) => {
+            const active = idx === activePocketIdx;
+            return (
+              <View
+                key={w.id}
+                style={[styles.pageDot, active && styles.pageDotActive]}
+              />
+            );
+          })}
+        </View>
+      </FadeSlideIn>
+
+      {/* Cashflow Pulse Strip: Pemasukan vs Pengeluaran */}
+      <FadeSlideIn delay={95} offsetY={12}>
+        <View style={styles.pulseRow}>
+          <SpringPressable
+            onPress={() => onNavigate('analytics')}
+            containerStyle={{ flex: 1 }}
+            style={[styles.pulseCard, { backgroundColor: Colors.sageSoft, borderColor: '#B3E5CE' }]}
           >
-            {remainingPct}%
-          </Text>
-        </View>
-        <Text style={styles.budgetSub}>
-          {remainingBudget >= 0
-            ? translate(lang, 'leftOf', {
-                left: formatIDR(remainingBudget, hidden),
-                total: formatIDR(settings.monthlyBudgetTotal, hidden),
-              })
-            : translate(lang, 'overBudgetBy', {
-                over: formatIDR(Math.abs(remainingBudget), hidden),
-                total: formatIDR(settings.monthlyBudgetTotal, hidden),
-              })}
-        </Text>
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${Math.max(4, Math.min(100, remainingPct))}%`,
-                backgroundColor:
-                  usedPct >= 90
-                    ? Colors.rose
-                    : usedPct >= 70
-                    ? Colors.amber
-                    : Colors.caramel,
-              },
-            ]}
-          />
-        </View>
-
-        {/* Interactive Kucing Oren status strip */}
-        <Pressable onPress={handlePokeCat} style={styles.catInlineStrip}>
-          <KucingOren mood={homeOren.mood} size={32} />
-          <Text style={styles.catInlineText} numberOfLines={2}>
-            {homeOren.text}
-          </Text>
-        </Pressable>
-      </LiquidGlass>
-
-      {/* Upcoming Recurring Bill Banner (Liquid Glass Caramel Tint) */}
-      {unpaidBill && (
-        <LiquidGlass
-          radius={20}
-          variant="caramel"
-          style={{ marginTop: 12 }}
-          contentStyle={styles.billBanner}
-        >
-          <View style={styles.billLeft}>
-            <View style={styles.billIconWrap}>
-              <Receipt size={16} color={Colors.caramelText} />
+            <View style={[styles.pulseIconWrap, { backgroundColor: Colors.sage }]}>
+              <ArrowDownLeft size={15} color={Colors.white} strokeWidth={2.6} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.billTitle} numberOfLines={1}>
-                {unpaidBill.title} • {translate(lang, 'dueDay', { day: unpaidBill.dueDay })}
+              <Text style={[styles.pulseLabel, { color: Colors.sageText }]}>
+                {translate(lang, 'cashflowIn')}
               </Text>
-              <Text style={[styles.billAmount, TabularNumStyle]}>
-                {formatIDR(unpaidBill.amount, hidden)}
+              <Text
+                style={[styles.pulseVal, TabularNumStyle, { color: Colors.sageText }]}
+                numberOfLines={1}
+              >
+                +{formatCompactIDR(monthIncome, lang, hidden)}
+              </Text>
+            </View>
+          </SpringPressable>
+
+          <SpringPressable
+            onPress={() => onNavigate('analytics')}
+            containerStyle={{ flex: 1 }}
+            style={[styles.pulseCard, { backgroundColor: Colors.roseSoft, borderColor: '#F7C2C2' }]}
+          >
+            <View style={[styles.pulseIconWrap, { backgroundColor: Colors.rose }]}>
+              <ArrowUpRight size={15} color={Colors.white} strokeWidth={2.6} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.pulseLabel, { color: Colors.roseText }]}>
+                {translate(lang, 'cashflowOut')}
+              </Text>
+              <Text
+                style={[styles.pulseVal, TabularNumStyle, { color: Colors.roseText }]}
+                numberOfLines={1}
+              >
+                -{formatCompactIDR(monthSpending, lang, hidden)}
+              </Text>
+            </View>
+          </SpringPressable>
+        </View>
+      </FadeSlideIn>
+
+      {/* Monthly Budget Left Card + Kucing Oren */}
+      <FadeSlideIn delay={135} offsetY={12}>
+        <LiquidGlass radius={Radii.lg} variant="card" contentStyle={styles.glassCardPad}>
+          <View style={styles.budgetTopRow}>
+            <Text style={[styles.cardTitle, { fontSize: scaleFont(15) }]}>
+              {translate(lang, 'monthlyBudgetLeft')}
+            </Text>
+            <View
+              style={[
+                styles.budgetPctBadge,
+                {
+                  backgroundColor:
+                    usedPct >= 90
+                      ? Colors.roseSoft
+                      : usedPct >= 70
+                      ? Colors.amberSoft
+                      : Colors.sageSoft,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.budgetPct,
+                  TabularNumStyle,
+                  {
+                    color:
+                      usedPct >= 90
+                        ? Colors.roseText
+                        : usedPct >= 70
+                        ? Colors.caramelText
+                        : Colors.sageText,
+                  },
+                ]}
+              >
+                {remainingPct}%
               </Text>
             </View>
           </View>
-          <Pressable onPress={() => markBillPaid(unpaidBill.id)} style={styles.payNowBtn}>
-            <Text style={styles.payNowText}>{translate(lang, 'payNow')}</Text>
-          </Pressable>
+          <Text style={styles.budgetSub}>
+            {remainingBudget >= 0
+              ? translate(lang, 'leftOf', {
+                  left: formatIDR(remainingBudget, hidden),
+                  total: formatIDR(settings.monthlyBudgetTotal, hidden),
+                })
+              : translate(lang, 'overBudgetBy', {
+                  over: formatIDR(Math.abs(remainingBudget), hidden),
+                  total: formatIDR(settings.monthlyBudgetTotal, hidden),
+                })}
+          </Text>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${Math.max(4, Math.min(100, remainingPct))}%`,
+                  backgroundColor:
+                    usedPct >= 90
+                      ? Colors.rose
+                      : usedPct >= 70
+                      ? Colors.amber
+                      : Colors.sage,
+                },
+              ]}
+            />
+          </View>
+
+          <SpringPressable onPress={handlePokeCat} scaleTo={0.98} style={styles.catInlineStrip}>
+            <KucingOren mood={homeOren.mood} size={34} />
+            <Text style={styles.catInlineText} numberOfLines={2}>
+              {homeOren.text}
+            </Text>
+          </SpringPressable>
         </LiquidGlass>
+      </FadeSlideIn>
+
+      {/* Upcoming Recurring Bill Banner */}
+      {unpaidBill && (
+        <FadeSlideIn delay={170} offsetY={12}>
+          <LiquidGlass
+            radius={20}
+            variant="caramel"
+            style={{ marginTop: 12 }}
+            contentStyle={styles.billBanner}
+          >
+            <View style={styles.billLeft}>
+              <View style={styles.billIconWrap}>
+                <Receipt size={16} color={Colors.caramelDark} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.billTitle} numberOfLines={1}>
+                  {unpaidBill.title} • {translate(lang, 'dueDay', { day: unpaidBill.dueDay })}
+                </Text>
+                <Text style={[styles.billAmount, TabularNumStyle]}>
+                  {formatIDR(unpaidBill.amount, hidden)}
+                </Text>
+              </View>
+            </View>
+            <SpringPressable onPress={() => markBillPaid(unpaidBill.id)} style={styles.payNowBtn}>
+              <Text style={styles.payNowText}>{translate(lang, 'payNow')}</Text>
+            </SpringPressable>
+          </LiquidGlass>
+        </FadeSlideIn>
       )}
 
-      {/* Quick Record Row — Liquid Glass Orbs */}
-      <Text style={[styles.sectionTitle, { fontSize: scaleFont(16), marginTop: 18, marginBottom: 12 }]}>
-        {translate(lang, 'quickRecord')}
-      </Text>
-      <View style={styles.quickRow}>
-        <QuickCircle
-          size={quickCircleSize}
-          label={translate(lang, 'quickNew')}
-          tint="rgba(248, 231, 216, 0.72)"
-          icon={<Plus size={isSmallPhone ? 18 : 20} color={Colors.caramelText} />}
-          onPress={() => onOpenQuickEntry()}
-        />
-        <QuickCircle
-          size={quickCircleSize}
-          label={translate(lang, 'quickCoffee')}
-          tint="rgba(245, 224, 206, 0.72)"
-          icon={<Coffee size={isSmallPhone ? 18 : 20} color="#B86B3B" />}
-          onPress={() => onOpenQuickEntry({ categoryId: 'coffee' })}
-        />
-        <QuickCircle
-          size={quickCircleSize}
-          label={translate(lang, 'quickFood')}
-          tint="rgba(220, 240, 230, 0.76)"
-          icon={<Utensils size={isSmallPhone ? 18 : 20} color={Colors.sageText} />}
-          onPress={() => onOpenQuickEntry({ categoryId: 'food' })}
-        />
-        <QuickCircle
-          size={quickCircleSize}
-          label={translate(lang, 'quickRide')}
-          tint="rgba(250, 229, 225, 0.76)"
-          icon={<Bike size={isSmallPhone ? 18 : 20} color={Colors.roseText} />}
-          onPress={() => onOpenQuickEntry({ categoryId: 'transport' })}
-        />
-      </View>
+      {/* Quick Record Row — Bolder Cartoon-Cozy Orbs */}
+      <FadeSlideIn delay={200} offsetY={12}>
+        <Text
+          style={[styles.sectionTitle, { fontSize: scaleFont(16), marginTop: 18, marginBottom: 12 }]}
+        >
+          {translate(lang, 'quickRecord')}
+        </Text>
+        <View style={styles.quickRow}>
+          <QuickCircle
+            size={quickCircleSize}
+            label={translate(lang, 'quickNew')}
+            bg={Colors.caramelSoft}
+            border={Colors.caramel}
+            icon={<Plus size={isSmallPhone ? 19 : 21} color={Colors.caramelDark} strokeWidth={2.6} />}
+            onPress={() => onOpenQuickEntry()}
+          />
+          <QuickCircle
+            size={quickCircleSize}
+            label={translate(lang, 'quickCoffee')}
+            bg={Colors.amberSoft}
+            border={Colors.amber}
+            icon={<Coffee size={isSmallPhone ? 19 : 21} color={Colors.caramelDark} strokeWidth={2.3} />}
+            onPress={() => onOpenQuickEntry({ categoryId: 'coffee' })}
+          />
+          <QuickCircle
+            size={quickCircleSize}
+            label={translate(lang, 'quickFood')}
+            bg={Colors.sageSoft}
+            border={Colors.sage}
+            icon={<Utensils size={isSmallPhone ? 19 : 21} color={Colors.sageText} strokeWidth={2.3} />}
+            onPress={() => onOpenQuickEntry({ categoryId: 'food' })}
+          />
+          <QuickCircle
+            size={quickCircleSize}
+            label={translate(lang, 'quickRide')}
+            bg={Colors.roseSoft}
+            border={Colors.rose}
+            icon={<Bike size={isSmallPhone ? 19 : 21} color={Colors.roseText} strokeWidth={2.3} />}
+            onPress={() => onOpenQuickEntry({ categoryId: 'transport' })}
+          />
+        </View>
+      </FadeSlideIn>
 
-      {/* Spending Summary Donut — Liquid Glass Card */}
-      <LiquidGlass
-        radius={Radii.lg}
-        variant="card"
-        style={{ marginTop: 18 }}
-        contentStyle={styles.glassCardPad}
-      >
-        <View style={styles.summaryHeader}>
-          <Text style={[styles.cardTitle, { fontSize: scaleFont(15) }]}>
-            {translate(lang, 'spendingSummary')}
+      {/* Spending Summary Donut Card */}
+      <FadeSlideIn delay={235} offsetY={12}>
+        <LiquidGlass
+          radius={Radii.lg}
+          variant="card"
+          style={{ marginTop: 18 }}
+          contentStyle={styles.glassCardPad}
+        >
+          <View style={styles.summaryHeader}>
+            <Text style={[styles.cardTitle, { fontSize: scaleFont(15) }]}>
+              {translate(lang, 'spendingSummary')}
+            </Text>
+            <Text style={styles.summarySub}>
+              {formatIDR(monthSpending, hidden)} • {translate(lang, 'thisMonth')}
+            </Text>
+          </View>
+
+          {breakdown.length === 0 ? (
+            <Text style={styles.emptyText}>{translate(lang, 'noSpendingYet')}</Text>
+          ) : (
+            <View style={[styles.donutRow, { gap: isSmallPhone ? 12 : 16 }]}>
+              <DonutChart
+                size={donutSize}
+                segments={breakdown.map((b) => ({ color: b.color, pct: b.pct }))}
+                centerLabel={formatCompactIDR(monthSpending, lang, hidden)}
+                centerSub={translate(lang, 'thisMonth')}
+              />
+              <View style={styles.legendCol}>
+                {breakdown.map((item) => (
+                  <View key={item.catId} style={styles.legendRow}>
+                    <View style={styles.legendLeft}>
+                      <View style={[styles.legendDot, { backgroundColor: item.color }]} />
+                      <Text
+                        style={[styles.legendLabel, { fontSize: scaleFont(13) }]}
+                        numberOfLines={1}
+                      >
+                        {item.label}
+                      </Text>
+                    </View>
+                    <Text style={[styles.legendPct, TabularNumStyle]}>{item.pct}%</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+        </LiquidGlass>
+      </FadeSlideIn>
+
+      {/* Latest Transactions Directly on Home (Fills bottom space cleanly!) */}
+      <FadeSlideIn delay={265} offsetY={12}>
+        <View style={[styles.sectionHeader, { marginTop: 18 }]}>
+          <Text style={[styles.sectionTitle, { fontSize: scaleFont(16) }]}>
+            {translate(lang, 'recentTransactions')}
           </Text>
-          <Text style={styles.summarySub}>
-            {formatIDR(monthSpending, hidden)} • {translate(lang, 'thisMonth')}
-          </Text>
+          <Pressable onPress={() => onNavigate('analytics')}>
+            <Text style={styles.seeAllLink}>{translate(lang, 'seeAll')}</Text>
+          </Pressable>
         </View>
 
-        {breakdown.length === 0 ? (
-          <Text style={styles.emptyText}>{translate(lang, 'noSpendingYet')}</Text>
-        ) : (
-          <View style={[styles.donutRow, { gap: isSmallPhone ? 12 : 16 }]}>
-            <DonutChart
-              size={donutSize}
-              segments={breakdown.map((b) => ({ color: b.color, pct: b.pct }))}
-              centerLabel={formatCompactIDR(monthSpending, lang, hidden)}
-              centerSub={translate(lang, 'thisMonth')}
-            />
-            <View style={styles.legendCol}>
-              {breakdown.map((item) => (
-                <View key={item.catId} style={styles.legendRow}>
-                  <View style={styles.legendLeft}>
-                    <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-                    <Text
-                      style={[styles.legendLabel, { fontSize: scaleFont(13) }]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
+        <LiquidGlass radius={Radii.lg} variant="card" contentStyle={styles.homeTxCard}>
+          {latestTransactions.length === 0 ? (
+            <Text style={styles.emptyText}>{translate(lang, 'noTransactions')}</Text>
+          ) : (
+            latestTransactions.map((tx, idx) => {
+              const cat = categories.find((c) => c.id === tx.categoryId);
+              const wallet = wallets.find((w) => w.id === tx.walletId);
+              const amtColor =
+                tx.type === 'income'
+                  ? Colors.sageText
+                  : tx.type === 'expense'
+                  ? Colors.roseText
+                  : Colors.textSecondary;
+              return (
+                <View key={tx.id} style={[styles.homeTxRow, idx > 0 && styles.homeTxDivider]}>
+                  <View
+                    style={[
+                      styles.homeTxIcon,
+                      { backgroundColor: cat?.softBg ?? Colors.cardSoft },
+                    ]}
+                  >
+                    <CategoryIcon
+                      icon={tx.type === 'transfer' ? 'transfer' : cat?.icon}
+                      color={cat?.color ?? Colors.caramelText}
+                      size={16}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.homeTxTitle} numberOfLines={1}>
+                      {tx.title}
+                    </Text>
+                    <Text style={styles.homeTxMeta} numberOfLines={1}>
+                      {formatRelativeDate(tx.date, lang)} • {wallet?.name ?? ''}
                     </Text>
                   </View>
-                  <Text style={[styles.legendPct, TabularNumStyle]}>{item.pct}%</Text>
+                  <Text style={[styles.homeTxAmt, TabularNumStyle, { color: amtColor }]}>
+                    {formatSignedIDR(tx.amount, tx.type, hidden)}
+                  </Text>
                 </View>
-              ))}
-            </View>
-          </View>
-        )}
-      </LiquidGlass>
+              );
+            })
+          )}
+        </LiquidGlass>
+      </FadeSlideIn>
 
-      {/* Compact Liquid Glass Quick Shortcut Strip */}
+      {/* Compact Shortcut Strip */}
       <LiquidGlass
         radius={Radii.lg}
         variant="default"
@@ -453,22 +718,22 @@ export const HomeScreen = React.memo(function HomeScreen({
         contentStyle={styles.shortcutStrip}
       >
         <ShortcutMini
-          icon={<ArrowLeftRight size={17} color={Colors.textPrimary} />}
+          icon={<ArrowLeftRight size={17} color={Colors.caramelDark} />}
           label={translate(lang, 'shortcutTransfer')}
           onPress={onOpenTransfer}
         />
         <ShortcutMini
-          icon={<Receipt size={17} color={Colors.textPrimary} />}
+          icon={<Receipt size={17} color={Colors.caramelDark} />}
           label={translate(lang, 'shortcutBills')}
           onPress={() => onNavigate('target')}
         />
         <ShortcutMini
-          icon={<Target size={17} color={Colors.textPrimary} />}
+          icon={<Target size={17} color={Colors.sageText} />}
           label={translate(lang, 'shortcutGoals')}
           onPress={() => onNavigate('target')}
         />
         <ShortcutMini
-          icon={<BarChart3 size={17} color={Colors.textPrimary} />}
+          icon={<BarChart3 size={17} color={Colors.sky} />}
           label={translate(lang, 'shortcutReport')}
           onPress={() => onNavigate('analytics')}
         />
@@ -480,41 +745,43 @@ export const HomeScreen = React.memo(function HomeScreen({
 function QuickCircle({
   size,
   label,
-  tint,
+  bg,
+  border,
   icon,
   onPress,
 }: {
   size: number;
   label: string;
-  tint: string;
+  bg: string;
+  border: string;
   icon: React.ReactNode;
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <SpringPressable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.quickItem,
-        pressed && { transform: [{ scale: 0.93 }], opacity: 0.85 },
-      ]}
+      scaleTo={0.91}
+      containerStyle={{ flex: 1 }}
+      style={styles.quickItem}
     >
-      <LiquidGlass
-        radius={size / 2}
-        variant="orb"
-        contentStyle={{
-          width: size,
-          height: size,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: tint,
-        }}
+      <View
+        style={[
+          styles.quickCircle,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: bg,
+            borderColor: border,
+          },
+        ]}
       >
         {icon}
-      </LiquidGlass>
+      </View>
       <Text style={styles.quickLabel} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </SpringPressable>
   );
 }
 
@@ -528,15 +795,17 @@ function ShortcutMini({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <SpringPressable
       onPress={onPress}
-      style={({ pressed }) => [styles.shortcutMiniItem, pressed && { opacity: 0.7 }]}
+      scaleTo={0.94}
+      containerStyle={{ flex: 1 }}
+      style={styles.shortcutMiniItem}
     >
       {icon}
       <Text style={styles.shortcutMiniLabel} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </SpringPressable>
   );
 }
 
@@ -551,7 +820,7 @@ function DonutChart({
   centerLabel: string;
   centerSub: string;
 }) {
-  const strokeWidth = Math.round(size * 0.145);
+  const strokeWidth = Math.round(size * 0.155);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -565,7 +834,7 @@ function DonutChart({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke="rgba(122, 109, 99, 0.12)"
+            stroke="rgba(120, 104, 93, 0.14)"
             strokeWidth={strokeWidth}
             fill="none"
           />
@@ -613,40 +882,59 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   helloLabel: {
     color: Colors.textMuted,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   userName: {
-    fontWeight: '800',
+    fontWeight: '900',
     color: Colors.textPrimary,
     marginTop: 1,
+    letterSpacing: -0.4,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
+  addHeaderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  addHeaderPillText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.caramelDark,
+  },
   glassIconBtn: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   notifDot: {
     position: 'absolute',
-    top: 9,
-    right: 10,
-    width: 7,
-    height: 7,
+    top: 8,
+    right: 9,
+    width: 8,
+    height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.caramel,
+    backgroundColor: Colors.rose,
+    borderWidth: 1.5,
+    borderColor: Colors.white,
   },
   avatarRing: {
     width: 44,
     height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.caramelSoft,
+    borderWidth: 2,
+    borderColor: Colors.caramel,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -654,81 +942,182 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionTitle: {
     fontWeight: '800',
     color: Colors.textPrimary,
   },
-  addPill: {
+  pocketCountPill: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.caramelText,
+    backgroundColor: Colors.caramelSoft,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: Radii.pill,
+  },
+  pocketCard: {
+    backgroundColor: Colors.cardSolid,
+    borderRadius: Radii.lg,
+    borderWidth: 1.5,
+    borderColor: Colors.cardBorder,
+    borderTopWidth: 4,
+    padding: 16,
+    shadowColor: Colors.shadowWarm,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  pocketTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 7,
-    paddingHorizontal: 13,
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 14,
   },
-  addPillText: {
+  pocketIdentity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+  },
+  pocketBadgeIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pocketName: {
+    fontSize: 16.5,
+    fontWeight: '900',
+    color: Colors.textPrimary,
+  },
+  pocketSub: {
     fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  pocketBalRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  pocketBalText: {
+    fontWeight: '900',
+    color: Colors.textPrimary,
+    letterSpacing: -0.3,
+  },
+  pocketEyeBtn: {
+    padding: 4,
+  },
+  recentActivityBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 14,
+    borderWidth: 1.3,
+    borderColor: Colors.cardBorder,
+    backgroundColor: '#FFFBF5',
+    paddingVertical: 10,
+  },
+  recentActivityText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+  },
+  pocketActivityList: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+    gap: 8,
+  },
+  pocketTxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 3,
+  },
+  pocketTxDivider: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+    paddingTop: 8,
+  },
+  pocketTxDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  pocketTxTitle: {
+    flex: 1,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.textPrimary,
   },
-  walletCarousel: {
-    gap: 12,
-    paddingBottom: 16,
+  pocketTxAmt: {
+    fontSize: 13,
+    fontWeight: '800',
   },
-  walletCardOuter: {
-    shadowColor: Colors.shadowWarm,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 6,
+  pocketEmptyText: {
+    fontSize: 12.5,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    paddingVertical: 6,
   },
-  walletCard: {
-    borderRadius: Radii.lg,
-    padding: 17,
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.45)',
-  },
-  pawTopRight: {
-    position: 'absolute',
-    top: 10,
-    right: 18,
-  },
-  pawMidRight: {
-    position: 'absolute',
-    top: 48,
-    right: 52,
-  },
-  walletTopRow: {
+  dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 10,
+    marginBottom: 14,
   },
-  walletNameBadge: {
-    paddingVertical: 5,
-    paddingHorizontal: 11,
-    borderRadius: Radii.pill,
-    maxWidth: '80%',
+  pageDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#DFCDBA',
   },
-  walletNameText: {
-    fontSize: 12,
-    fontWeight: '700',
+  pageDotActive: {
+    width: 22,
+    backgroundColor: Colors.caramel,
   },
-  walletBottomRow: {
+  pulseRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 14,
   },
-  walletBalance: {
+  pulseCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  pulseIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pulseLabel: {
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: -0.3,
   },
-  walletSubLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 2,
+  pulseVal: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    marginTop: 1,
   },
   glassCardPad: {
     padding: 16,
@@ -742,21 +1131,26 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.textPrimary,
   },
+  budgetPctBadge: {
+    borderRadius: Radii.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+  },
   budgetPct: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.caramelText,
+    fontSize: 13.5,
+    fontWeight: '900',
   },
   budgetSub: {
     fontSize: 12.5,
     color: Colors.textMuted,
+    fontWeight: '600',
     marginTop: 4,
-    marginBottom: 12,
+    marginBottom: 11,
   },
   progressTrack: {
-    height: 10,
+    height: 11,
     borderRadius: 6,
-    backgroundColor: 'rgba(123, 182, 155, 0.22)',
+    backgroundColor: '#EFE4D6',
     overflow: 'hidden',
   },
   progressFill: {
@@ -768,19 +1162,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    backgroundColor: '#FFF9F2',
+    borderWidth: 1.3,
+    borderColor: Colors.cardBorder,
+    borderRadius: 15,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
   },
   catInlineText: {
     flex: 1,
     fontSize: 12.5,
     lineHeight: 17,
-    color: Colors.textSecondary,
-    fontWeight: '600',
+    color: Colors.textPrimary,
+    fontWeight: '700',
   },
   billBanner: {
     flexDirection: 'row',
@@ -800,31 +1194,31 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    backgroundColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
   billTitle: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
   },
   billAmount: {
     fontSize: 12,
     color: Colors.textSecondary,
-    fontWeight: '600',
+    fontWeight: '700',
     marginTop: 1,
   },
   payNowBtn: {
     backgroundColor: Colors.caramel,
     borderRadius: Radii.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 15,
   },
   payNowText: {
     color: Colors.white,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   quickRow: {
     flexDirection: 'row',
@@ -834,11 +1228,20 @@ const styles = StyleSheet.create({
   quickItem: {
     alignItems: 'center',
     gap: 7,
-    width: '23%',
+  },
+  quickCircle: {
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.shadowWarm,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 3,
   },
   quickLabel: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
   },
   summaryHeader: {
@@ -847,6 +1250,7 @@ const styles = StyleSheet.create({
   summarySub: {
     fontSize: 12.5,
     color: Colors.textMuted,
+    fontWeight: '600',
     marginTop: 2,
   },
   emptyText: {
@@ -866,12 +1270,13 @@ const styles = StyleSheet.create({
   },
   donutCenterValue: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '900',
     color: Colors.textPrimary,
   },
   donutCenterSub: {
     fontSize: 9.5,
     color: Colors.textMuted,
+    fontWeight: '600',
     marginTop: 1,
   },
   legendCol: {
@@ -890,19 +1295,60 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   legendDot: {
-    width: 9,
-    height: 9,
+    width: 10,
+    height: 10,
     borderRadius: 5,
   },
   legendLabel: {
     color: Colors.textPrimary,
-    fontWeight: '600',
+    fontWeight: '700',
     flex: 1,
   },
   legendPct: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
+  },
+  seeAllLink: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.caramelText,
+  },
+  homeTxCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
+  homeTxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  homeTxDivider: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+  },
+  homeTxIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  homeTxTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  homeTxMeta: {
+    fontSize: 11.5,
+    color: Colors.textMuted,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  homeTxAmt: {
+    fontSize: 13,
+    fontWeight: '900',
   },
   shortcutStrip: {
     flexDirection: 'row',
@@ -916,8 +1362,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   shortcutMiniLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 11.5,
+    fontWeight: '800',
     color: Colors.textSecondary,
   },
 });
